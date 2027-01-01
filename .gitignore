@@ -1,0 +1,23 @@
+.DS_Store
+*.log
+.env
+.env.*
+# Build output and local setup
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+# Packages, signing keys and secrets
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties
+*.p12
+*.pfx
+*.pem
+*.key
+google-services.json
+secrets.*
