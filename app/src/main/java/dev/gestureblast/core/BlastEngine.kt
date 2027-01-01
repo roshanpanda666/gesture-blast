@@ -33,6 +33,8 @@ class BlastEngine(
         data object Watch : Effect
         /** Say that [preset] is about to run. [dismiss] stops it; otherwise [Tell] follows after [ms]. */
         data class Ask(val preset: Preset, val ms: Long) : Effect
+        /** The user stopped [preset] in time. */
+        data class Stopped(val preset: Preset) : Effect
         data object Hide : Effect
     }
 
@@ -148,9 +150,14 @@ class BlastEngine(
 
     private fun hide(out: MutableList<Effect>) {
         hideAt = null
-        asking = null
+        stopAsking(out)
         watching = false
         out += Effect.Hide
+    }
+
+    private fun stopAsking(out: MutableList<Effect>) {
+        asking?.let { out += Effect.Stopped(it) }
+        asking = null
     }
 
     private fun watch(key: VolumeKey, pressed: Boolean, tMs: Long, cancelled: Boolean, out: MutableList<Effect>) {
@@ -164,7 +171,7 @@ class BlastEngine(
         hideAt = null
         telling = false
         watching = false
-        asking = null
+        stopAsking(out)
         out += Effect.Open(active.maxOfOrNull { it.pattern?.size ?: 0 } ?: 0, s.timeoutMs)
     }
 

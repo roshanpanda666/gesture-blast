@@ -54,6 +54,7 @@ class EditPresetActivity : KeyPageActivity("Gesture") {
     private var template: MotionTemplate? = null
     private var taps: TapPattern? = null
     private var anyTime = true
+    private var whenLocked = true
 
     private val motion by lazy { MotionSource(this, ::onMotion) }
     private var recorder: MotionRecorder? = null
@@ -77,7 +78,7 @@ class EditPresetActivity : KeyPageActivity("Gesture") {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         existing = intent.getStringExtra(EXTRA_ID)?.let { id -> store.presets.find { it.id == id } }
-        existing?.let { load(it.trigger); action = it.action }
+        existing?.let { load(it.trigger); action = it.action; whenLocked = it.whenLocked }
         savedInstanceState?.let { state ->
             state.getString("trigger")?.let(PresetCodec::decode)?.firstOrNull()?.let { load(it.trigger) }
             state.getString("action")?.let(PresetCodec::decode)?.firstOrNull()?.let { action = it.action }
@@ -85,6 +86,7 @@ class EditPresetActivity : KeyPageActivity("Gesture") {
             taps = state.getString("taps")?.let(TapPattern::parse)
             kind = Kind.entries[state.getInt("kind")]
             anyTime = state.getBoolean("anyTime")
+            whenLocked = state.getBoolean("whenLocked")
         }
         refresh()
     }
@@ -122,6 +124,7 @@ class EditPresetActivity : KeyPageActivity("Gesture") {
         out.putString("taps", taps?.toString())
         out.putInt("kind", kind.ordinal)
         out.putBoolean("anyTime", anyTime)
+        out.putBoolean("whenLocked", whenLocked)
     }
 
     override fun onPause() {
@@ -239,13 +242,15 @@ class EditPresetActivity : KeyPageActivity("Gesture") {
 
     private fun buildAnyTime(card: LinearLayout) {
         card.stack(View(this).apply { setBackgroundColor(Palette.DIM); minimumHeight = dp(1) }, 16)
-        card.stack(row(this).apply {
-            beside(column(context).apply {
-                addView(text(context, "Works any time", 15f))
-                stack(text(context, "While the screen is on, without the volume keys. Uses some battery.", 13f, Palette.GREY), 2)
-            }, 1f)
-            beside(toggle(context, anyTime, "Works any time") { anyTime = it }, startDp = 12)
-        }, 12)
+        card.stack(choice("Works any time", "While the screen is on, without the volume keys. Uses some battery.", anyTime) { anyTime = it }, 12)
+    }
+
+    private fun choice(name: String, about: String, on: Boolean, onChange: (Boolean) -> Unit) = row(this).apply {
+        beside(column(context).apply {
+            addView(text(context, name, 15f))
+            stack(text(context, about, 13f, Palette.GREY), 2)
+        }, 1f)
+        beside(toggle(context, on, name, onChange), startDp = 12)
     }
 
     private fun startRecording() {
@@ -346,6 +351,9 @@ class EditPresetActivity : KeyPageActivity("Gesture") {
             else -> null
         }
         note?.let { page.stack(text(this, it, 14f, Palette.GREY), 14) }
+        if (a != null) page.stack(card(this).apply {
+            addView(choice("Works on the lock screen", "Without unlocking, so for anyone who holds the phone.", whenLocked) { whenLocked = it })
+        }, 14)
     }
 
     private fun pickRose() {
@@ -363,6 +371,8 @@ class EditPresetActivity : KeyPageActivity("Gesture") {
     }
 
     private fun choose(a: Action) {
+        // What cannot be undone starts without the lock screen, whatever was chosen for another action.
+        if (a.asks != action?.asks) whenLocked = !a.asks
         action = a
         stopRecording()
         refresh()
@@ -408,7 +418,7 @@ class EditPresetActivity : KeyPageActivity("Gesture") {
         val a = action ?: return
         val t = trigger ?: return
         if (PresetRules.check(t, existing?.id, store.presets) != null) return
-        store.save(Preset(existing?.id ?: UUID.randomUUID().toString(), t, a, existing?.enabled ?: true))
+        store.save(Preset(existing?.id ?: UUID.randomUUID().toString(), t, a, existing?.enabled ?: true, whenLocked))
         finish()
     }
 

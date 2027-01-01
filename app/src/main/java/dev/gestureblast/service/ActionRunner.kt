@@ -20,7 +20,8 @@ class ActionRunner(private val service: AccessibilityService, private val torch:
 
     private val rose = RoseLink(service, ::tell)
 
-    fun run(action: Action) {
+    /** Whether it was started, as far as one can tell at once. */
+    fun run(action: Action): Boolean {
         val problem = when (action) {
             is Action.OpenApp -> openApp(action)
             Action.CycleSound -> setSound(nextSoundMode(soundMode(), notifications.isNotificationPolicyAccessGranted))
@@ -34,6 +35,7 @@ class ActionRunner(private val service: AccessibilityService, private val torch:
             is Action.Rose -> rose.run(action)
         }
         problem?.let(::tell)
+        return problem == null
     }
 
     private fun openApp(a: Action.OpenApp): String? {

@@ -227,6 +227,19 @@ object DotIcons {
         ...........
         ...........
     """)
+    val history = icon("""
+        ...#####...
+        ..#.....#..
+        .#...o...#.
+        #....o....#
+        #....o....#
+        #....ooo..#
+        #.........#
+        #.........#
+        .#.......#.
+        ..#.....#..
+        ...#####...
+    """)
     val back = icon("""
         ...........
         ....#......
@@ -274,5 +287,5 @@ object DotIcons {
     }
 
     val all get() = listOf(volume, shake, chop, twist, move, taps, app, cycleSound, setSound, flashlight, playPause, next,
-        screenshot, lock, battery, rose, help, back, delete)
+        screenshot, lock, battery, rose, help, history, back, delete)
 }

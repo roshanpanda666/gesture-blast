@@ -1,12 +1,19 @@
 package dev.gestureblast.ui
 
+import android.annotation.TargetApi
 import android.app.NotificationManager
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Intent
+import android.graphics.drawable.Icon
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.widget.LinearLayout
 import android.widget.Toast
 import dev.gestureblast.PresetStore
+import dev.gestureblast.R
+import dev.gestureblast.service.PauseTile
 
 class OnboardingActivity : PageActivity("Setup") {
     override fun onResume() {
@@ -42,7 +49,12 @@ class OnboardingActivity : PageActivity("Setup") {
                 "Next sound mode switches between ring and vibrate.", 14f, Palette.GREY), 8)
             stack(button(context, "Do Not Disturb settings") { go(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) })
         }
-        step(page, "3", "Try it", null) {
+        step(page, "3", "Pause switch", "Optional") {
+            stack(text(context, "A Quick Settings tile that switches all gestures off and on, for sports or games.", 14f, Palette.GREY), 8)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) stack(button(context, "Add the tile") { addTile() })
+            else stack(text(context, "Edit your Quick Settings and add “Gestures”.", 14f, Palette.GREY))
+        }
+        step(page, "4", "Try it", null) {
             stack(text(context, "The practice screen shows what it sees and runs nothing.", 14f, Palette.GREY), 8)
             stack(button(context, "Practice") { startActivity(Intent(context, PracticeActivity::class.java)) })
         }
@@ -51,7 +63,8 @@ class OnboardingActivity : PageActivity("Setup") {
                 "Motions and taps that work any time keep the sensors running while the screen is on, which uses some battery. Only what you record or teach the app is kept.",
                 "Battery saver: Android does not let an ordinary app switch it. The action opens its settings screen, and you tap the switch.",
                 "Android's own volume key shortcut (holding both keys) and this widget cannot be used together. Android gives the keys to only one of them.",
-                "The widget also works on the lock screen, for anyone who holds the phone. An app opened there normally stays behind the lock until you unlock.",
+                "The widget also works on the lock screen, for anyone who holds the phone. Each gesture has a switch for that. It starts off for macros that send, call or delete something.",
+                "In a pocket, motions and taps are ignored. The practice screen has a switch for that.",
                 "In an app that uses the volume keys itself, such as a camera, the presses that open the widget reach that app too.",
             )
             for (f in facts) stack(text(context, f, 14f, Palette.GREY), 8)
@@ -74,6 +87,13 @@ class OnboardingActivity : PageActivity("Setup") {
             addView(head)
             content()
         }, 16)
+    }
+
+    @TargetApi(Build.VERSION_CODES.TIRAMISU)
+    private fun addTile() {
+        getSystemService(StatusBarManager::class.java).requestAddTileService(
+            ComponentName(this, PauseTile::class.java), getString(R.string.tile_label), Icon.createWithResource(this, R.drawable.ic_tile), mainExecutor,
+        ) { if (it == StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED) Toast.makeText(this, "The tile is already there", Toast.LENGTH_SHORT).show() }
     }
 
     private fun go(intent: Intent) {

@@ -3,7 +3,7 @@ package dev.gestureblast.core
 /** Presets as text: one line each, with tab-separated fields. */
 object PresetCodec {
     fun encode(presets: List<Preset>): String = presets.joinToString("\n") { p ->
-        val fields = listOf(p.id, if (p.enabled) "1" else "0", encodeTrigger(p.trigger)) + encodeAction(p.action)
+        val fields = listOf(p.id, flag(p.enabled) + flag(p.whenLocked), encodeTrigger(p.trigger)) + encodeAction(p.action)
         fields.joinToString("\t", transform = ::escape)
     }
 
@@ -20,7 +20,7 @@ object PresetCodec {
         }
     }
 
-    private fun flag(anyTime: Boolean) = if (anyTime) "1" else "0"
+    private fun flag(on: Boolean) = if (on) "1" else "0"
 
     private fun decodeTrigger(s: String): Trigger? {
         val anyTime = s.getOrNull(1) == '1'
@@ -73,7 +73,9 @@ object PresetCodec {
             }
             else -> return null
         }
-        return Preset(f[0], trigger, action, f[1] == "1")
+        // Up to version 1.8 there was no second flag.
+        val whenLocked = f[1].getOrNull(1)?.let { it == '1' } ?: !action.asks
+        return Preset(f[0], trigger, action, f[1].startsWith("1"), whenLocked)
     }
 
     private fun escape(s: String) = s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n")

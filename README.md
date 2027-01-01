@@ -78,6 +78,13 @@ If the separate Rose Voice app is installed and accepts this app, an action can 
 
 A macro that sends, calls or deletes something waits 3 seconds before it runs: the phone vibrates, and three red dots beside the icon count down. Touch the screen to stop it.
 
+### Safety
+
+- **Pocket guard:** motions and taps are ignored while something covers the proximity sensor beside the earpiece, and for a moment after. An open widget still gets them, and the volume keys always work. Switch the guard off on the practice screen if your phone's sensor is unreliable.
+- **Lock screen:** each preset has the switch **Works on the lock screen**. It starts off for macros that send, call or delete something, and on for everything else.
+- **Pause:** the switch at the top of the main screen, or the **Gestures** tile in Quick Settings, turns every gesture off and on. The volume keys are then left alone. Pausing also stops an action that is counting down.
+- **History:** the clock on the main screen lists the last 50 actions with their time and gesture, and whether you stopped them or they failed at once. Touch one to change its gesture. For a Rose macro it tells only that Rose Voice got it.
+
 ### Timing
 
 | | Limit |
@@ -104,7 +111,7 @@ A macro that sends, calls or deletes something waits 3 seconds before it runs: t
 - Motions and taps work only while the screen is on. Those that work any time keep their sensors running then, which uses some battery; taps need 200 readings a second. With none of them, the sensors run only while the widget is open.
 - Lively use of the phone, such as running with it in your hand, may look like a motion or a tap. Lower the sensitivity, or turn off **Works any time**.
 - The widget cannot open while the screen is off. Android also keeps the volume keys from accessibility services in some other cases, such as silencing an incoming call.
-- It works on the lock screen, for anyone who holds the phone. An app opened there normally stays behind the lock until you unlock. Disable presets you do not want there.
+- It works on the lock screen, for anyone who holds the phone. An app opened there normally stays behind the lock until you unlock. Switch off **Works on the lock screen** for presets you do not want there.
 - An app that uses the volume keys itself, such as a camera or a reader, also gets the presses that open the widget.
 - If you cast to another device, the presses that open the widget may change the volume there, and the app does not put it back.
 - A screenshot taken right after opening the widget may show Android's volume panel. The widget itself is removed first.
@@ -122,7 +129,7 @@ Turn off **Volume down clicks** in Eye control, or stop Eye control, while you u
 
 - No internet permission, no analytics, no libraries besides the Kotlin standard library.
 - The accessibility service asks for key events only. It requests no screen content and no accessibility events. Android hands it all keys; it returns every key other than the two volume keys at once, and stores none.
-- The motion sensors are read only for the gestures, and nothing is kept apart from the movements and rhythms you record. They stay on the phone. The last 20 movements and the last half minute of the accelerometer are held in memory for troubleshooting, where only adb can read them.
+- The motion sensors are read only for the gestures, and nothing is kept apart from the movements and rhythms you record. They stay on the phone, and so does the history of the last 50 actions. The last 20 movements and the last half minute of the accelerometer are held in memory for troubleshooting, where only adb can read them.
 - For rhythms that work any time, one invisible pixel on the screen tells the app that the screen was touched. Android does not tell it where.
 - The permissions are `ACCESS_NOTIFICATION_POLICY`, which is the optional Do Not Disturb access, and `RUN_MACRO` of the Rose Voice app, which does nothing unless that app is installed and lists this app's certificate.
 
@@ -148,6 +155,7 @@ The release build is signed with the local debug key, for installing on your own
 | Shake, chop, twist and recorded movements | `core/Motion.kt`, `core/MotionClassifier.kt` |
 | Taps on the back: detecting, rhythms, recording | `core/Taps.kt` |
 | Presets, their rules and how they are saved | `core/Preset.kt`, `core/PresetCodec.kt` |
+| Pocket guard and history | `core/PocketGuard.kt`, `core/History.kt` |
 | Key events, the widget window and the actions | `service/` |
 | Dot-matrix letters and icons | `core/DotFont.kt`, `core/DotIcons.kt` |
 | Screens | `ui/` |

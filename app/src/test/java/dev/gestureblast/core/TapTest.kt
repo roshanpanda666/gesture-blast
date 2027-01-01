@@ -186,7 +186,7 @@ class AskTest {
     @Test fun `a touch stops it`() {
         val e = BlastEngine { listOf(tap) }
         e.onMotion(tap, 0)
-        assertEquals(listOf(Effect.Hide), e.dismiss(2000))
+        assertEquals(listOf(Effect.Stopped(tap), Effect.Hide), e.dismiss(2000))
         assertEquals(emptyList<Effect>(), e.tick(9000))
     }
 

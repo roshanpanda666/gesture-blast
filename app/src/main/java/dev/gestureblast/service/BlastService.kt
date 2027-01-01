@@ -1,6 +1,7 @@
 package dev.gestureblast.service
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -12,11 +13,14 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
+import dev.gestureblast.HistoryStore
 import dev.gestureblast.PresetStore
 import dev.gestureblast.core.Action
 import dev.gestureblast.core.BlastEngine
 import dev.gestureblast.core.BlastEngine.Effect
 import dev.gestureblast.core.BlastEngine.Ending
+import dev.gestureblast.core.HistoryEntry
+import dev.gestureblast.core.HistoryEntry.Outcome
 import dev.gestureblast.core.MotionMatcher
 import dev.gestureblast.core.MotionSample
 import dev.gestureblast.core.Preset
@@ -24,6 +28,7 @@ import dev.gestureblast.core.TapMatcher
 import dev.gestureblast.core.Trigger
 import dev.gestureblast.core.Vec
 import dev.gestureblast.core.VolumeKey
+import dev.gestureblast.core.usable
 import java.io.FileDescriptor
 import java.io.PrintWriter
 
@@ -43,10 +48,14 @@ class BlastService : AccessibilityService() {
     private lateinit var guard: TouchGuard
     private var tapMatcher = TapMatcher()
     private var tapping: List<Preset> = emptyList()
+    private lateinit var pocket: PocketSource
+    private lateinit var history: HistoryStore
+    private var paused = false
     private var started = false
 
+    /** Unlocking the phone allows more presets; the screen going on or off needs the sensors or not. */
     private val screen = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = listen()
+        override fun onReceive(context: Context, intent: Intent) = readPresets()
     }
 
     private val tick = Runnable { perform(engine.tick(now())) }
@@ -58,22 +67,34 @@ class BlastService : AccessibilityService() {
     override fun onServiceConnected() {
         stop()
         store = PresetStore(this)
-        engine = BlastEngine { store.presets }
+        history = HistoryStore(this)
+        engine = BlastEngine { store.presets.usable(locked()) }
         volume = VolumeMemo(getSystemService(AudioManager::class.java))
         torch = Torch(this, main).also { it.start() }
         runner = ActionRunner(this, torch, main)
         window = WidgetWindow(this) { perform(engine.dismiss(now())) }
         motion = MotionSource(this, ::onMotion)
         knocks = TapSource(this, ::onKnock)
+        pocket = PocketSource(this)
         guard = TouchGuard(this) { tapMatcher.cancel() }
         started = true
-        registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) })
-        store.watch(::readMotions)
-        readMotions()
+        registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_ON).apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+        })
+        store.watch(::readPresets)
+        readPresets()
     }
 
-    private fun readMotions() {
-        val (taps, motions) = store.presets.filter { it.enabled && it.trigger is Trigger.Moving }.partition { it.trigger is Trigger.Taps }
+    /** Whether the lock screen shows, even if it would open without a code. */
+    private fun locked() = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+
+    private fun readPresets() {
+        if (!started) return
+        paused = store.paused
+        // This also stops an action that the widget is asking about.
+        if (paused) perform(engine.dismiss(now()))
+        val (taps, motions) = store.presets.usable(locked()).filter { it.trigger is Trigger.Moving }.partition { it.trigger is Trigger.Taps }
         moving = motions
         tapping = taps
         matcher = MotionMatcher(store.classifier())
@@ -85,7 +106,7 @@ class BlastService : AccessibilityService() {
     private fun listen() {
         if (!started) return
         val on = getSystemService(PowerManager::class.java).isInteractive
-        fun needed(presets: List<Preset>) = on && if (engine.capturing) presets.isNotEmpty() else presets.any { it.anyTime }
+        fun needed(presets: List<Preset>) = on && !paused && if (engine.capturing) presets.isNotEmpty() else presets.any { it.anyTime }
         if (needed(moving)) {
             motion.start()
         } else {
@@ -100,6 +121,15 @@ class BlastService : AccessibilityService() {
             guard.hide()
             tapMatcher.cancel()
         }
+        if (store.pocketGuard && (needed(moving) || needed(tapping))) pocket.start() else pocket.stop()
+    }
+
+    /** In a pocket only an open widget gets motions and taps, as somebody must have opened it. */
+    private fun inPocket() = !engine.capturing && pocket.blocks(SystemClock.elapsedRealtime())
+
+    /** The lock screen may have come since the presets were read. */
+    private fun recognised(preset: Preset) {
+        if (preset.whenLocked || !locked()) perform(engine.onMotion(preset, now()))
     }
 
     private val Preset.anyTime get() = (trigger as? Trigger.Moving)?.anyTime == true
@@ -107,17 +137,19 @@ class BlastService : AccessibilityService() {
     private fun onMotion(s: MotionSample) {
         // A screen of this app has the gestures for itself.
         if (!started || KeyTap.listener != null) return
+        if (inPocket()) return matcher.reset()
         val seen = matcher.onSample(s, moving)
         if (matcher.moving) engine.onMoving(now())
         if (matcher.likely && moving.any { it.anyTime }) perform(engine.onGesture(now()))
         if (matcher.moving) window.view?.motion(s)
         if (seen == null) return
         MotionLog.add("use", seen)
-        seen.preset?.let { perform(engine.onMotion(it, now())) }
+        seen.preset?.let(::recognised)
     }
 
     private fun onKnock(tMs: Long, acc: Vec) {
         if (!started || KeyTap.listener != null) return
+        if (inPocket()) return tapMatcher.cancel()
         when (val e = tapMatcher.onSample(tMs, acc, tapping)) {
             null -> {}
             is TapMatcher.Event.Tap -> {
@@ -133,7 +165,7 @@ class BlastService : AccessibilityService() {
             }
             is TapMatcher.Event.End -> {
                 TapLog.note("end ${e.pattern} ${e.preset?.action?.label}")
-                e.preset?.let { perform(engine.onMotion(it, now())) }
+                e.preset?.let(::recognised)
             }
         }
     }
@@ -160,6 +192,8 @@ class BlastService : AccessibilityService() {
             return true
         }
 
+        // A release still has to go the way of its press.
+        if (paused && !engine.isConsumed(key)) return false
         // Pressing a key knocks on the phone too.
         tapMatcher.cancel()
         val r = engine.onKey(key, e.pressed, e.tMs, e.cancelled)
@@ -193,7 +227,7 @@ class BlastService : AccessibilityService() {
             is Effect.End -> {
                 window.view?.end(effect.ending, effect.preset)
                 tapMatcher.cancel(VIBRATION_MS)
-                if (effect.ending == Ending.MATCHED) effect.preset?.let { run(it.action) }
+                if (effect.ending == Ending.MATCHED) effect.preset?.let(::run)
             }
             is Effect.Ask -> {
                 (window.view ?: window.show())?.ask(effect.preset, effect.ms)
@@ -202,8 +236,9 @@ class BlastService : AccessibilityService() {
             is Effect.Tell -> {
                 (window.view ?: window.show())?.end(Ending.MATCHED, effect.preset)
                 tapMatcher.cancel(VIBRATION_MS)
-                run(effect.preset.action)
+                run(effect.preset)
             }
+            is Effect.Stopped -> note(effect.preset, Outcome.STOPPED)
             Effect.Watch -> window.show()?.watch()
             Effect.Hide -> {
                 window.hide()
@@ -212,15 +247,18 @@ class BlastService : AccessibilityService() {
         }
     }
 
-    private fun run(action: Action) {
+    private fun note(preset: Preset, outcome: Outcome) = history.add(HistoryEntry(System.currentTimeMillis(), outcome, preset))
+
+    private fun run(preset: Preset) {
+        val go = { note(preset, if (runner.run(preset.action)) Outcome.RAN else Outcome.FAILED) }
         // The action may change the sound mode, which must not be undone afterwards.
         main.removeCallbacks(restoreVolume)
         volume.restore()
-        if (action == Action.Screenshot) {
+        if (preset.action == Action.Screenshot) {
             window.hide()
-            main.postDelayed({ runner.run(action) }, WIDGET_GONE_MS)
+            main.postDelayed(go, WIDGET_GONE_MS)
         } else {
-            runner.run(action)
+            go()
         }
     }
 
@@ -231,6 +269,7 @@ class BlastService : AccessibilityService() {
         store.watch(null)
         motion.stop()
         knocks.stop()
+        pocket.stop()
         guard.hide()
         unregisterReceiver(screen)
         tapped.clear()
@@ -239,6 +278,10 @@ class BlastService : AccessibilityService() {
     }
 
     override fun dump(fd: FileDescriptor?, out: PrintWriter, args: Array<out String>?) {
+        if (started) {
+            out.println("STATE paused=$paused locked=${locked()} pocket=${pocket.blocks(SystemClock.elapsedRealtime())} guard=${store.pocketGuard} " +
+                "motions=${moving.size} taps=${tapping.size} sensors=${motion.running}")
+        }
         MotionLog.dump(out)
         TapLog.dump(out)
     }

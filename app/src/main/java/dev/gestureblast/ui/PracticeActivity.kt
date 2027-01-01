@@ -108,6 +108,14 @@ class PracticeActivity : KeyPageActivity("Practice") {
                 }, 1f, 8)
             }, 14)
         })
+        page.stack(card(this).apply {
+            addView(row(context).apply {
+                beside(text(context, "Pocket guard", 16f), 1f)
+                beside(toggle(context, store.pocketGuard, "Pocket guard") { store.pocketGuard = it }, startDp = 12)
+            })
+            stack(text(context, "Ignores motions and taps while something covers the sensor beside the earpiece. " +
+                "It does not apply on this screen.", 14f, Palette.GREY), 2)
+        })
         if (!motion.supported) page.stack(text(this, "This phone has no gyroscope, so motions do not work.", 14f, Palette.RED))
     }
 
@@ -230,6 +238,7 @@ class PracticeActivity : KeyPageActivity("Practice") {
                     Ending.DISMISSED -> START
                 }
             }
+            is Effect.Stopped -> hint.text = "Stopped. ${effect.preset.action.label} would not run."
             Effect.Hide -> widget.visibility = View.INVISIBLE
         }
     }

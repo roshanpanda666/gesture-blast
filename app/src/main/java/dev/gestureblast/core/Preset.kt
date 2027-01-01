@@ -40,13 +40,23 @@ sealed interface Trigger {
     data class Taps(val pattern: TapPattern, override val anyTime: Boolean) : Moving
 }
 
-data class Preset(val id: String, val trigger: Trigger, val action: Action, val enabled: Boolean = true) {
+data class Preset(
+    val id: String,
+    val trigger: Trigger,
+    val action: Action,
+    val enabled: Boolean = true,
+    /** Whether it works on the lock screen too, where anyone who holds the phone can use it. */
+    val whenLocked: Boolean = !action.asks,
+) {
     constructor(id: String, pattern: Pattern, action: Action, enabled: Boolean = true) :
         this(id, Trigger.Volume(pattern), action, enabled)
 
     /** Null for a motion. */
     val pattern: Pattern? get() = (trigger as? Trigger.Volume)?.pattern
 }
+
+/** The presets that work now: the enabled ones, and while the phone is [locked] only those allowed there. */
+fun List<Preset>.usable(locked: Boolean) = filter { it.enabled && (it.whenLocked || !locked) }
 
 /**
  * The mode after [now]. Android allows entering and leaving silent only with Do Not Disturb access,

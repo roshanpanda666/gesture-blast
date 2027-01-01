@@ -28,26 +28,34 @@ class MainActivity : PageActivity("Gesture Blast") {
 
     private fun open(screen: Class<*>) = startActivity(Intent(this, screen))
 
-    override fun buildTop(top: LinearLayout) =
+    override fun buildTop(top: LinearLayout) {
+        top.beside(iconButton(this, DotIcons.history, "History") { open(HistoryActivity::class.java) }, startDp = 8)
         top.beside(iconButton(this, DotIcons.help, "Setup and help") { open(OnboardingActivity::class.java) }, startDp = 8)
+    }
 
     override fun build(page: LinearLayout) {
         val status = ServiceStatus(this)
         val blocked = shortcutCard(status)
         val ready = status.isOn && blocked == null
+        val paused = ready && store.paused
         page.stack(column(this).apply {
             background = box(context, Palette.CARD, 28)
             clipToOutline = true
-            addView(DotField(context, 132, DotIcons.volume).apply { lively = ready })
+            addView(DotField(context, 132, DotIcons.volume).apply { lively = ready && !paused })
             addView(column(context).apply {
                 setPadding(dp(20), dp(2), dp(20), dp(20))
                 val line = row(context)
-                line.beside(text(context, "●", 12f, if (ready) Palette.WHITE else Palette.RED).apply {
+                line.beside(text(context, "●", 12f, if (paused) Palette.GREY else if (ready) Palette.WHITE else Palette.RED).apply {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 })
-                line.beside(text(context, if (ready) "Ready" else if (status.isOn) "Not ready" else "The service is off", 18f), 1f, 8)
+                line.beside(text(context, if (paused) "Paused" else if (ready) "Ready" else if (status.isOn) "Not ready" else "The service is off", 18f), 1f, 8)
+                if (ready) line.beside(toggle(context, !paused, "All gestures") { on ->
+                    store.paused = !on
+                    refreshSoon()
+                }, startDp = 12)
                 addView(line)
-                stack(text(context, if (ready) "Both volume keys together, twice. Then a pattern, a motion or taps on the back."
+                stack(text(context, if (paused) "No gesture works until you switch them on again, here or in Quick Settings."
+                    else if (ready) "Both volume keys together, twice. Then a pattern, a motion or taps on the back."
                     else if (status.isOn) "The service is on, but one setting is in the way."
                     else "Turn on the accessibility service to use your gestures.", 14f, Palette.GREY), 4)
                 if (!status.isOn) stack(button(context, "Set up", strong = true) { open(OnboardingActivity::class.java) }, 14)
@@ -76,14 +84,18 @@ class MainActivity : PageActivity("Gesture Blast") {
         }, 8)
     }
 
+    /** After a switch has finished moving; this replaces it. */
+    private fun refreshSoon() {
+        window.decorView.postDelayed({ if (!isDestroyed) refresh() }, 250)
+    }
+
     private fun group(page: LinearLayout, name: String, presets: List<Preset>) {
         if (presets.isEmpty()) return
         page.section(name)
         page.stack(presetList(this, presets) { p ->
             toggle(this, p.enabled, "Enable ${p.action.label}") { on ->
                 store.save(p.copy(enabled = on))
-                // After the switch has finished moving; this replaces it.
-                window.decorView.postDelayed({ if (!isDestroyed) refresh() }, 250)
+                refreshSoon()
             }
         }.apply {
             presets.forEachIndexed { i, p ->

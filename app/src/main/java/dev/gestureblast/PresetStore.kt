@@ -21,6 +21,16 @@ class PresetStore(context: Context) {
         get() = prefs.getBoolean("onboarded", false)
         set(value) = prefs.edit().putBoolean("onboarded", value).apply()
 
+    /** Whether the user switched all gestures off for now. */
+    var paused: Boolean
+        get() = prefs.getBoolean("paused", false)
+        set(value) = prefs.edit().putBoolean("paused", value).apply()
+
+    /** Whether motions and taps are ignored while the proximity sensor is covered. */
+    var pocketGuard: Boolean
+        get() = prefs.getBoolean("pocket_guard", true)
+        set(value) = prefs.edit().putBoolean("pocket_guard", value).apply()
+
     var sensitivity: Sensitivity
         get() = prefs.getString("sensitivity", null).let { s -> Sensitivity.entries.find { it.name == s } } ?: Sensitivity.NORMAL
         set(value) = prefs.edit().putString("sensitivity", value.name).apply()
