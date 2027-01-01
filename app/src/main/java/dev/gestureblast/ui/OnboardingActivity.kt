@@ -19,8 +19,8 @@ class OnboardingActivity : PageActivity("Setup") {
         val service = status.isOn
         val silent = getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
 
-        page.stack(text(this, "Press both volume keys together, twice. A small widget opens over any app. Enter a pattern with " +
-            "volume up and down, or make a motion such as shaking the phone twice, and its action runs. Motions can also work any time the screen is on.", color = Palette.GREY), 20)
+        page.stack(text(this, "Press both volume keys together, twice. A small widget opens over any app. Enter a pattern with volume up and " +
+            "down, shake or turn the phone, or tap a rhythm on its back, and its action runs. Motions and taps can also work any time the screen is on.", color = Palette.GREY), 20)
 
         step(page, "1", "Accessibility service", if (service) "On" else "Needed") {
             stack(text(context, "Android gives the volume keys only to an accessibility service. This one receives key presses and " +
@@ -48,7 +48,7 @@ class OnboardingActivity : PageActivity("Setup") {
         }
         step(page, "!", "Good to know", null) {
             val facts = listOf(
-                "Motions that work any time keep the motion sensors running while the screen is on, which uses some battery. Nothing is recorded, apart from the movements you teach the app.",
+                "Motions and taps that work any time keep the sensors running while the screen is on, which uses some battery. Only what you record or teach the app is kept.",
                 "Battery saver: Android does not let an ordinary app switch it. The action opens its settings screen, and you tap the switch.",
                 "Android's own volume key shortcut (holding both keys) and this widget cannot be used together. Android gives the keys to only one of them.",
                 "The widget also works on the lock screen, for anyone who holds the phone. An app opened there normally stays behind the lock until you unlock.",
@@ -56,8 +56,9 @@ class OnboardingActivity : PageActivity("Setup") {
             )
             for (f in facts) stack(text(context, f, 14f, Palette.GREY), 8)
         }
-        page.stack(button(this, "Done", strong = service) { finish() }, 24)
     }
+
+    override fun buildBar(bar: LinearLayout) = bar.stack(button(this, "Done", strong = true) { finish() }, 8)
 
     override fun finish() {
         PresetStore(this).onboarded = true

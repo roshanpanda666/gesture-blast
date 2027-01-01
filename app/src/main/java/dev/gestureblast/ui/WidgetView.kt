@@ -11,6 +11,7 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import dev.gestureblast.core.BlastEngine.Ending
 import dev.gestureblast.core.DotFont
+import dev.gestureblast.core.DotIcons
 import dev.gestureblast.core.MotionSample
 import dev.gestureblast.core.Pattern
 import dev.gestureblast.core.Preset
@@ -33,6 +34,7 @@ class WidgetView(context: Context) : View(context) {
     /** Shown instead of the steps. */
     private var message: String? = null
     private var failed = false
+    private var icon: List<String>? = null
     /** Whether the message is about something that a touch still stops. */
     var asking = false
         private set
@@ -62,6 +64,7 @@ class WidgetView(context: Context) : View(context) {
         entered = Pattern.EMPTY
         message = null
         failed = false
+        icon = null
         asking = false
         rhythm = null
         strength.clear()
@@ -111,6 +114,7 @@ class WidgetView(context: Context) : View(context) {
         timeoutMs = ms
         asking = true
         message = preset.action.label
+        icon = DotIcons.of(preset.action)
         contentDescription = "${preset.action.label}. Touch the screen to stop it."
         post { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
         invalidate()
@@ -124,6 +128,7 @@ class WidgetView(context: Context) : View(context) {
             else -> null
         } ?: return
         failed = ending == Ending.NO_MATCH
+        icon = preset?.takeIf { ending == Ending.MATCHED }?.let { DotIcons.of(it.action) }
         contentDescription = message
         post { performHapticFeedback(if (failed) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.CONFIRM) }
         invalidate()
@@ -142,7 +147,13 @@ class WidgetView(context: Context) : View(context) {
         val m = message
         val taps = rhythm
         when {
-            m != null -> drawMessage(canvas, m, left, middle, inner)
+            m != null -> {
+                val picture = icon
+                val side = if (picture == null) 0f else ICON * d
+                picture?.let { painter.icon(canvas, it, left, middle - side / 2, side / DotIcons.SIZE, Palette.WHITE) }
+                val start = if (picture == null) 0f else side + 14 * d
+                drawMessage(canvas, m, left + start, middle, inner - start)
+            }
             taps != null -> painter.taps(canvas, taps, left, middle, minOf(3 * d, inner / columns(taps)), live = true)
             strength.isNotEmpty() -> drawStrength(canvas, left, middle, inner)
             else -> drawSteps(canvas, left, middle, inner)
@@ -208,5 +219,6 @@ class WidgetView(context: Context) : View(context) {
         const val COUNTDOWN_DOTS = 30
         const val MAX_MESSAGE = 22
         const val STRIP = 36
+        const val ICON = 34
     }
 }

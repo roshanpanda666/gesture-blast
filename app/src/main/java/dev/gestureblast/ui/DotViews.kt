@@ -30,6 +30,15 @@ class DotPainter {
         }
     }
 
+    /** A picture of [dev.gestureblast.core.DotIcons]. */
+    fun icon(canvas: Canvas, rows: List<String>, left: Float, top: Float, pitch: Float, color: Int) {
+        rows.forEachIndexed { j, row ->
+            row.forEachIndexed { i, c ->
+                if (c != '.') dot(canvas, left + (i + 0.5f) * pitch, top + (j + 0.5f) * pitch, pitch * 0.42f, if (c == 'o') Palette.RED else color)
+            }
+        }
+    }
+
     fun text(canvas: Canvas, s: String, left: Float, top: Float, pitch: Float, color: Int) {
         s.forEachIndexed { i, c ->
             glyph(canvas, DotFont.glyph(c), left + i * DotFont.ADVANCE * pitch, top, pitch, color)
@@ -68,7 +77,7 @@ class DotTextView(context: Context, private val text: String, private val pitchD
 }
 
 /** A pattern as a line of arrows. */
-class PatternView(context: Context, private val pitchDp: Float) : View(context) {
+class PatternView(context: Context, private val pitchDp: Float, /** Free places shown as dim dots. */ private val slots: Int = 0) : View(context) {
     private val painter = DotPainter()
 
     var pattern = Pattern.EMPTY
@@ -83,13 +92,14 @@ class PatternView(context: Context, private val pitchDp: Float) : View(context) 
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         setMeasuredDimension(
-            resolveSize((pattern.size * STEP * fullPitch).toInt() + 1, widthSpec),
+            resolveSize((maxOf(pattern.size, slots) * STEP * fullPitch).toInt() + 1, widthSpec),
             (DotFont.HEIGHT * fullPitch).toInt() + 1,
         )
     }
 
     override fun onDraw(canvas: Canvas) {
-        val pitch = minOf(fullPitch, width / (pattern.size.coerceAtLeast(1) * STEP))
+        val pitch = minOf(fullPitch, width / (maxOf(pattern.size, slots, 1) * STEP))
+        for (i in pattern.size until slots) painter.dot(canvas, (i * STEP + 3.5f) * pitch, 3.5f * pitch, pitch, Palette.DIM)
         pattern.steps.forEachIndexed { i, key ->
             painter.glyph(canvas, arrow(key), i * STEP * pitch, 0f, pitch, Palette.WHITE)
         }

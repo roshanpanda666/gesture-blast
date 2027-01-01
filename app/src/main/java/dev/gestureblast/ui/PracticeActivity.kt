@@ -6,7 +6,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -52,58 +51,63 @@ class PracticeActivity : KeyPageActivity("Practice") {
     }
 
     override fun build(page: LinearLayout) {
-        page.stack(text(this, "Nothing you do here runs an action or changes the volume.", color = Palette.GREY), 20)
         val status = ServiceStatus(this)
-        shortcutCard(status)?.let { page.stack(it) }
+        shortcutCard(status)?.let { page.stack(it, 16) }
         if (!status.isOn) {
-            page.stack(text(this, "The service is off. Practice still works, but the widget will not open in other apps.", 14f, Palette.RED))
+            page.stack(text(this, "The service is off. Practice still works, but the widget will not open in other apps.", 14f, Palette.RED), 16)
         }
         widget = WidgetView(this).apply { visibility = View.INVISIBLE }
-        val stage = FrameLayout(this)
-        stage.addView(widget, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
-        page.stack(stage, 24)
         hint = text(this, START, 17f).apply {
             gravity = Gravity.CENTER
             minLines = 2
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        page.stack(hint, 16)
+        page.stack(column(this).apply {
+            background = box(context, Palette.CARD, 28)
+            clipToOutline = true
+            addView(FrameLayout(context).apply {
+                addView(DotField(context, 190))
+                addView(widget, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
+            })
+            addView(hint.apply { setPadding(dp(20), dp(6), dp(20), dp(4)) })
+            addView(text(context, "Nothing you do here runs an action or changes the volume.", 13f, Palette.GREY).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(20), 0, dp(20), dp(20))
+            })
+        }, 16)
 
-        page.stack(DotTextView(this, "Your gestures", 2f).apply { isAccessibilityHeading = true }, 24)
         active = store.presets.filter { it.enabled }
-        if (active.isEmpty()) page.stack(text(this, "No preset is enabled.", color = Palette.GREY))
-        for (p in active) {
-            page.addView(row(this).apply {
-                beside(text(context, p.action.label, 15f, Palette.GREY), 1f)
-                beside(triggerView(context, p.trigger, 1.6f), startDp = 12)
-            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
-        }
+        page.section("Your gestures")
+        if (active.isEmpty()) page.stack(text(this, "No gesture is switched on.", color = Palette.GREY))
+        else page.stack(presetList(this, active) { null })
 
-        val taught = store.profile != null
-        page.stack(text(this, "Your shake, chop and twist", 17f), 28)
-        page.stack(text(this, if (taught) "The app goes by the motions you taught it." else
-            "If the app mixes them up, teach it yours. You make each one three times.", 14f, Palette.GREY), 4)
-        page.stack(button(this, if (taught) "Teach again" else "Teach my motions", strong = !taught) {
-            startActivity(Intent(this, TeachActivity::class.java))
-        })
-        if (taught) page.stack(button(this, "Forget what I taught") {
-            store.profile = null
-            refresh()
-        })
-
-        page.stack(text(this, "Sensitivity of motions and taps", 17f), 28)
-        page.stack(text(this, "High needs less effort, but may react when you did not mean it.", 14f, Palette.GREY), 4)
+        page.section("Tuning")
         val now = store.sensitivity
         matcher = MotionMatcher(store.classifier())
         tapMatcher = TapMatcher(now.scale)
-        val levels = row(this)
-        Sensitivity.entries.forEachIndexed { i, s ->
-            levels.beside(button(this, s.label, strong = s == now) {
-                store.sensitivity = s
+        page.stack(card(this).apply {
+            addView(text(context, "Sensitivity of motions and taps", 16f))
+            stack(text(context, "High needs less effort, but may react when you did not mean it.", 14f, Palette.GREY), 4)
+            stack(segments(context, Sensitivity.entries.map { it.label }, now.ordinal) {
+                store.sensitivity = Sensitivity.entries[it]
                 refresh()
-            }.apply { isSelected = s == now }, 1f, if (i == 0) 0 else 8)
-        }
-        page.stack(levels)
+            }, 14)
+        })
+        val taught = store.profile != null
+        page.stack(card(this).apply {
+            addView(text(context, "Your shake, chop and twist", 16f))
+            stack(text(context, if (taught) "The app goes by the motions you taught it." else
+                "If the app mixes them up, teach it yours. You make each one three times.", 14f, Palette.GREY), 4)
+            stack(row(context).apply {
+                beside(button(context, if (taught) "Teach again" else "Teach my motions") {
+                    startActivity(Intent(context, TeachActivity::class.java))
+                }, 1f)
+                if (taught) beside(button(context, "Forget") {
+                    store.profile = null
+                    refresh()
+                }, 1f, 8)
+            }, 14)
+        })
         if (!motion.supported) page.stack(text(this, "This phone has no gyroscope, so motions do not work.", 14f, Palette.RED))
     }
 

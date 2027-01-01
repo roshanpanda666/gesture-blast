@@ -112,3 +112,12 @@ class PresetTest {
         for (l in labels) assertTrue(l, l.all(DotFont::covers))
     }
 }
+
+class DotIconsTest {
+    @org.junit.Test fun `every icon is a full square of known marks`() {
+        for (icon in DotIcons.all) {
+            org.junit.Assert.assertEquals(DotIcons.SIZE, icon.size)
+            org.junit.Assert.assertTrue(icon.toString(), icon.all { row -> row.length == DotIcons.SIZE && row.all { it in ".#o" } })
+        }
+    }
+}

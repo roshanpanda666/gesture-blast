@@ -16,6 +16,7 @@ import android.view.WindowInsets
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.gestureblast.core.DotIcons
 import kotlin.math.roundToInt
 
 object Palette {
@@ -48,16 +49,16 @@ fun button(c: Context, label: String, strong: Boolean = false, onClick: () -> Un
     textSize = 14f
     typeface = Typeface.MONOSPACE
     gravity = Gravity.CENTER
-    minHeight = c.dp(48)
+    minHeight = c.dp(52)
     setPadding(c.dp(18), c.dp(10), c.dp(18), c.dp(10))
     setTextColor(if (strong) Color.BLACK else Palette.WHITE)
-    val shape = box(c, if (strong) Palette.WHITE else Color.BLACK, 24, if (strong) null else Palette.GREY)
+    val shape = box(c, if (strong) Palette.WHITE else Color.BLACK, 26, if (strong) null else 0xFF5A5A5A.toInt())
     background = RippleDrawable(ColorStateList.valueOf(Palette.GREY), shape, null)
     accessibilityDelegate = ButtonRole
     setOnClickListener { onClick() }
 }
 
-private object ButtonRole : View.AccessibilityDelegate() {
+object ButtonRole : View.AccessibilityDelegate() {
     override fun onInitializeAccessibilityNodeInfo(host: View, info: android.view.accessibility.AccessibilityNodeInfo) {
         super.onInitializeAccessibilityNodeInfo(host, info)
         info.className = android.widget.Button::class.java.name
@@ -69,8 +70,8 @@ fun column(c: Context) = LinearLayout(c).apply { orientation = LinearLayout.VERT
 fun row(c: Context) = LinearLayout(c).apply { gravity = Gravity.CENTER_VERTICAL }
 
 fun card(c: Context) = column(c).apply {
-    background = box(c, Palette.CARD, 18)
-    setPadding(c.dp(16), c.dp(16), c.dp(16), c.dp(16))
+    background = box(c, Palette.CARD, 24)
+    setPadding(c.dp(18), c.dp(18), c.dp(18), c.dp(18))
 }
 
 /** Adds [v] below the others, [topDp] under the last one. */
@@ -84,31 +85,56 @@ fun LinearLayout.beside(v: View, weight: Float = 0f, startDp: Number = 0) {
         .apply { marginStart = context.dp(startDp) })
 }
 
-/** A black scrolling page with a dot-matrix title. [build] runs again on [refresh]. */
+/** The name of a part of a page. */
+fun LinearLayout.section(name: String, topDp: Number = 32) =
+    stack(DotTextView(context, name, 1.9f).apply { isAccessibilityHeading = true }, topDp)
+
+/**
+ * A black scrolling page with a dot-matrix title. [build] runs again on [refresh]. What [buildBar] adds stays
+ * at the bottom of the screen.
+ */
 abstract class PageActivity(private val title: String) : Activity() {
     private lateinit var page: LinearLayout
+    private lateinit var bar: LinearLayout
 
     abstract fun build(page: LinearLayout)
 
+    protected open fun buildBar(bar: LinearLayout) {}
+
+    /** Buttons at the top, after the title. */
+    protected open fun buildTop(top: LinearLayout) {}
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        page = column(this).apply { setPadding(dp(20), dp(20), dp(20), dp(32)) }
+        page = column(this).apply { setPadding(dp(20), dp(12), dp(20), dp(32)) }
+        bar = column(this).apply { setPadding(dp(20), 0, dp(20), dp(12)) }
         val scroll = ScrollView(this).apply {
-            clipToPadding = false
+            isVerticalScrollBarEnabled = false
+            isVerticalFadingEdgeEnabled = true
+            setFadingEdgeLength(dp(20))
             addView(page)
+        }
+        setContentView(column(this).apply {
+            addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             setOnApplyWindowInsetsListener { v, insets ->
                 val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 v.setPadding(i.left, i.top, i.right, i.bottom)
                 insets
             }
-        }
-        setContentView(scroll)
+        })
     }
 
     protected fun refresh() {
         page.removeAllViews()
-        page.addView(DotTextView(this, title, 3f).apply { isAccessibilityHeading = true },
-            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        bar.removeAllViews()
+        page.addView(row(this).apply {
+            minimumHeight = dp(52)
+            if (!isTaskRoot) beside(iconButton(context, DotIcons.back, "Back") { finish() })
+            beside(DotTextView(context, title, 2.9f).apply { isAccessibilityHeading = true }, 1f, if (isTaskRoot) 0 else 14)
+            buildTop(this)
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         build(page)
+        buildBar(bar)
     }
 }

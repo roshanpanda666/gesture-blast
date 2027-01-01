@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.gestureblast.PresetStore
 import dev.gestureblast.core.BuiltInMotion
+import dev.gestureblast.core.DotIcons
 import dev.gestureblast.core.MotionClassifier
 import dev.gestureblast.core.MotionFeatures
 import dev.gestureblast.core.MotionMatcher
@@ -45,13 +46,16 @@ class TeachActivity : KeyPageActivity("Teach") {
         val done = result
         if (done != null) {
             page.stack(text(this, done, 17f), 28)
-            page.stack(button(this, "Teach again") { restart() }, 24)
-            page.stack(button(this, "Done", strong = true) { finish() })
             return
         }
         val m = BuiltInMotion.entries[at]
         page.stack(text(this, "${at + 1} of ${BuiltInMotion.entries.size}", color = Palette.GREY), 20)
-        page.stack(DotTextView(this, m.label, 3f), 12)
+        page.stack(column(this).apply {
+            background = box(context, Palette.CARD, 28)
+            clipToOutline = true
+            addView(DotField(context, 170, DotIcons.of(m)))
+        }, 12)
+        page.stack(DotTextView(this, m.label, 3f), 24)
         page.stack(text(this, m.how, 17f), 16)
         page.stack(text(this, "Hold still for a moment before and after each one. Do it the way you will use it.", color = Palette.GREY), 8)
         status = text(this, "", 20f).apply {
@@ -59,9 +63,15 @@ class TeachActivity : KeyPageActivity("Teach") {
             minLines = 2
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        page.stack(status, 48)
+        page.stack(status, 32)
         show()
-        page.stack(button(this, "Start over") { restart() }, 48)
+    }
+
+    override fun buildBar(bar: LinearLayout) {
+        bar.stack(row(this).apply {
+            beside(button(context, if (result == null) "Start over" else "Teach again") { restart() }, 1f)
+            if (result != null) beside(button(context, "Done", strong = true) { finish() }, 1f, 10)
+        }, 8)
     }
 
     private fun restart() {

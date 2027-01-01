@@ -2,16 +2,23 @@ package dev.gestureblast.ui
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.Drawable
 import android.os.Bundle
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
+import android.widget.BaseAdapter
+import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.Switch
 import android.widget.TextView
 import dev.gestureblast.PresetStore
 import dev.gestureblast.core.Action
 import dev.gestureblast.core.BuiltInMotion
+import dev.gestureblast.core.DotIcons
 import dev.gestureblast.core.MotionRecorder
 import dev.gestureblast.core.MotionSample
 import dev.gestureblast.core.MotionTemplate
@@ -34,7 +41,7 @@ import java.util.UUID
 import kotlin.concurrent.thread
 
 /** Adds a preset, or edits the one with [EXTRA_ID]. */
-class EditPresetActivity : KeyPageActivity("Preset") {
+class EditPresetActivity : KeyPageActivity("Gesture") {
     private enum class Kind { VOLUME, BUILT_IN, OWN, TAPS }
 
     private val store by lazy { PresetStore(this) }
@@ -139,36 +146,45 @@ class EditPresetActivity : KeyPageActivity("Preset") {
         update()
     }
 
-    override fun build(page: LinearLayout) {
-        page.stack(text(this, "Gesture", 17f), 20)
-        choice(page, "Volume pattern", "In the widget, with volume up and down", kind == Kind.VOLUME) { use(Kind.VOLUME) }
-        for (m in BuiltInMotion.entries) {
-            choice(page, m.label, m.how, kind == Kind.BUILT_IN && builtIn == m) {
-                builtIn = m
-                use(Kind.BUILT_IN)
-            }
-        }
-        choice(page, "My own movement", "Move the phone in any direction, and record it", kind == Kind.OWN) { use(Kind.OWN) }
-        choice(page, "Taps on the back", "Your own rhythm, such as ••  •••  ••", kind == Kind.TAPS) { use(Kind.TAPS) }
+    override fun buildTop(top: LinearLayout) {
+        existing?.let { p -> top.beside(iconButton(this, DotIcons.delete, "Delete") { confirmDelete(p) }, startDp = 8) }
+    }
 
+    override fun build(page: LinearLayout) {
         patternView = null
         tapsView = null
         message = text(this, "", 14f).apply {
-            minLines = 2
+            gravity = Gravity.CENTER
             accessibilityLiveRegion = TextView.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        when (kind) {
-            Kind.VOLUME -> buildPattern(page)
-            Kind.BUILT_IN -> page.stack(message, 12)
-            Kind.OWN -> buildRecording(page)
-            Kind.TAPS -> buildTaps(page)
-        }
-        if (kind != Kind.VOLUME) buildAnyTime(page)
-
+        page.section("When", 20)
+        page.grid(
+            listOf(tile(this, DotIcons.volume, "Volume keys", kind == Kind.VOLUME) { use(Kind.VOLUME) }) +
+                BuiltInMotion.entries.map { m ->
+                    tile(this, DotIcons.of(m), m.label, kind == Kind.BUILT_IN && builtIn == m) {
+                        builtIn = m
+                        use(Kind.BUILT_IN)
+                    }
+                } +
+                tile(this, DotIcons.taps, "Back taps", kind == Kind.TAPS) { use(Kind.TAPS) } +
+                tile(this, DotIcons.move, "My movement", kind == Kind.OWN) { use(Kind.OWN) },
+        )
+        page.stack(card(this).apply {
+            when (kind) {
+                Kind.VOLUME -> buildPattern(this)
+                Kind.BUILT_IN -> addView(text(context, builtIn.how, 14f, Palette.GREY))
+                Kind.OWN -> buildRecording(this)
+                Kind.TAPS -> buildTaps(this)
+            }
+            if (kind != Kind.VOLUME) buildAnyTime(this)
+        })
         buildActions(page)
+    }
+
+    override fun buildBar(bar: LinearLayout) {
+        bar.stack(message, 8)
         saveButton = button(this, "Save", strong = true, ::save)
-        page.stack(saveButton, 28)
-        existing?.let { p -> page.stack(button(this, "Delete") { confirmDelete(p) }) }
+        bar.stack(saveButton, 8)
         update()
     }
 
@@ -180,65 +196,55 @@ class EditPresetActivity : KeyPageActivity("Preset") {
         refresh()
     }
 
-    private fun buildPattern(page: LinearLayout) {
-        page.stack(text(this, "Enter it with the volume keys or the buttons, ${PresetRules.MIN_STEPS} to ${PresetRules.MAX_STEPS} steps.",
-            14f, Palette.GREY), 16)
-        val view = PatternView(this, 4f)
+    private fun buildPattern(card: LinearLayout) {
+        card.addView(text(this, "Press the volume keys or the buttons, ${PresetRules.MIN_STEPS} to ${PresetRules.MAX_STEPS} steps.", 14f, Palette.GREY))
+        val view = PatternView(this, 3.6f, slots = PresetRules.MAX_STEPS)
         patternView = view
-        page.stack(card(this).apply {
-            minimumHeight = dp(64)
-            addView(view)
-        })
-        page.stack(message, 8)
-        val keys = row(this)
-        keys.beside(button(this, "▲ Up") { add(VolumeKey.UP) }, 1f)
-        keys.beside(button(this, "▼ Down") { add(VolumeKey.DOWN) }, 1f, 8)
-        keys.beside(button(this, "Undo") { change(pattern.dropLast()) }, 1f, 8)
-        page.stack(keys, 4)
+        card.stack(view, 18)
+        card.stack(row(this).apply {
+            beside(button(context, "▲ Up") { add(VolumeKey.UP) }, 1f)
+            beside(button(context, "▼ Down") { add(VolumeKey.DOWN) }, 1f, 8)
+            beside(button(context, "Undo") { change(pattern.dropLast()) }, 1f, 8)
+        }, 18)
     }
 
-    private fun buildRecording(page: LinearLayout) {
-        page.stack(card(this).apply {
-            addView(text(context, "Hold the phone still, make one clear movement, and hold it still again. Three times, the same way. " +
-                "Later, hold the phone as you do now.", 14f, Palette.GREY))
-            stack(message, 12)
-            val label = if (recorder != null) "Stop" else if (template != null) "Record again" else "Record"
-            stack(button(context, label, strong = template == null && recorder == null) {
-                if (recorder == null) startRecording() else stopRecording()
-                refresh()
-            }, 12)
-        }, 16)
+    private fun buildRecording(card: LinearLayout) {
+        card.addView(text(this, "Hold the phone still, make one clear movement, and hold it still again. Three times, the same way. " +
+            "Later, hold the phone as you do now.", 14f, Palette.GREY))
+        if (recorder != null) card.stack(DotField(this, 90), 14)
+        card.stack(recordButton(recorder != null, template != null, ::startRecording), 16)
     }
 
-    private fun buildTaps(page: LinearLayout) {
-        page.stack(card(this).apply {
-            addView(text(context, "Hold the phone as usual and tap its back with a finger: ${TapPattern.MIN_TAPS} to ${TapPattern.MAX_TAPS} taps, with a " +
-                "clear pause between groups. Then wait a second, and tap the same rhythm again.", 14f, Palette.GREY))
+    private fun buildTaps(card: LinearLayout) {
+        card.addView(text(this, "Tap the back with a finger: ${TapPattern.MIN_TAPS} to ${TapPattern.MAX_TAPS} taps, with a " +
+            "clear pause between groups. Wait a second, then tap the same again.", 14f, Palette.GREY))
+        card.stack(FrameLayout(this).apply {
+            background = box(context, Color.BLACK, 18)
+            minimumHeight = dp(72)
+            val p = dp(16)
+            setPadding(p, p, p, p)
             tapsView = TapsView(context, 3f, live = tapRecorder != null).also {
                 it.pattern = taps.takeIf { tapRecorder == null }
-                stack(it, 16)
+                addView(it, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
             }
-            stack(message, 12)
-            val label = if (tapRecorder != null) "Stop" else if (taps != null) "Record again" else "Record"
-            stack(button(context, label, strong = taps == null && tapRecorder == null) {
-                if (tapRecorder == null) startTapping() else stopRecording()
-                refresh()
-            }, 12)
         }, 16)
+        card.stack(recordButton(tapRecorder != null, taps != null, ::startTapping), 12)
     }
 
-    private fun buildAnyTime(page: LinearLayout) {
-        page.stack(row(this).apply {
-            val info = column(context)
-            info.addView(text(context, "Works any time", 15f))
-            info.stack(text(context, "While the screen is on, without opening the widget first. Uses some battery.", 13f, Palette.GREY), 2)
-            beside(info, 1f)
-            beside(Switch(context).apply {
-                isChecked = anyTime
-                minHeight = dp(48)
-                contentDescription = "Works any time"
-                setOnCheckedChangeListener { _, on -> anyTime = on }
-            }, startDp = 12)
+    private fun recordButton(running: Boolean, done: Boolean, start: () -> Unit) =
+        button(this, if (running) "■ Stop" else if (done) "● Record again" else "● Record", strong = !done && !running) {
+            if (running) stopRecording() else start()
+            refresh()
+        }.apply { if (running) setTextColor(Palette.RED) }
+
+    private fun buildAnyTime(card: LinearLayout) {
+        card.stack(View(this).apply { setBackgroundColor(Palette.DIM); minimumHeight = dp(1) }, 16)
+        card.stack(row(this).apply {
+            beside(column(context).apply {
+                addView(text(context, "Works any time", 15f))
+                stack(text(context, "While the screen is on, without the volume keys. Uses some battery.", 13f, Palette.GREY), 2)
+            }, 1f)
+            beside(toggle(context, anyTime, "Works any time") { anyTime = it }, startDp = 12)
         }, 12)
     }
 
@@ -316,22 +322,30 @@ class EditPresetActivity : KeyPageActivity("Preset") {
     }
 
     private fun buildActions(page: LinearLayout) {
-        page.stack(text(this, "Action", 17f), 28)
+        page.section("Do")
         val a = action
-        choice(page, "Open app", (a as? Action.OpenApp)?.appName, a is Action.OpenApp) { pickApp() }
-        choice(page, "Next sound mode", "Ring, vibrate, silent", a == Action.CycleSound) { choose(Action.CycleSound) }
-        choice(page, "Set sound mode", (a as? Action.SetSound)?.mode?.label, a is Action.SetSound) { pickSound() }
-        choice(page, "Flashlight", "On or off", a == Action.Flashlight) { choose(Action.Flashlight) }
-        choice(page, "Play / pause", null, a == Action.PlayPause) { choose(Action.PlayPause) }
-        choice(page, "Next track", null, a == Action.NextTrack) { choose(Action.NextTrack) }
-        choice(page, "Screenshot", null, a == Action.Screenshot) { choose(Action.Screenshot) }
-        choice(page, "Lock screen", null, a == Action.LockScreen) { choose(Action.LockScreen) }
-        choice(page, "Battery saver settings", "Opens the settings screen. Android does not let an app switch battery saver itself.",
-            a == Action.BatterySaverSettings) { choose(Action.BatterySaverSettings) }
-        if (RoseLink.installed(this) || a is Action.Rose) {
-            choice(page, "Rose macro", (a as? Action.Rose)?.title ?: "Send your location, call someone, play a song, and more", a is Action.Rose) { pickRose() }
+        fun simple(x: Action, name: String) = tile(this, DotIcons.of(x), name, a == x) { choose(x) }
+        val tiles = mutableListOf(
+            tile(this, DotIcons.app, (a as? Action.OpenApp)?.appName ?: "Open app", a is Action.OpenApp) { pickApp() },
+            simple(Action.Flashlight, "Flashlight"),
+            simple(Action.Screenshot, "Screenshot"),
+            simple(Action.PlayPause, "Play / pause"),
+            simple(Action.NextTrack, "Next track"),
+            simple(Action.LockScreen, "Lock screen"),
+            simple(Action.CycleSound, "Next sound mode"),
+            tile(this, DotIcons.setSound, (a as? Action.SetSound)?.mode?.label ?: "Set sound mode", a is Action.SetSound) { pickSound() },
+            simple(Action.BatterySaverSettings, "Battery saver"),
+        )
+        // First, because it opens everything that Rose can do.
+        if (RoseLink.installed(this) || a is Action.Rose) tiles.add(0, tile(this, DotIcons.rose, "Rose macro", a is Action.Rose) { pickRose() })
+        page.grid(tiles)
+        val note = when {
+            a is Action.Rose -> a.title + if (a.asks) ". The widget shows it for 3 seconds first. Touch the screen to stop it." else ""
+            a == Action.CycleSound -> "Ring, vibrate, silent, in turn."
+            a == Action.BatterySaverSettings -> "Opens the settings screen. Android does not let an app switch battery saver itself."
+            else -> null
         }
-        if (a?.asks == true) page.stack(text(this, "The widget shows it for 3 seconds first. Touch the screen to stop it.", 14f, Palette.GREY), 8)
+        note?.let { page.stack(text(this, it, 14f, Palette.GREY), 14) }
     }
 
     private fun pickRose() {
@@ -346,22 +360,6 @@ class EditPresetActivity : KeyPageActivity("Preset") {
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         super.onActivityResult(request, result, data)
         if (request == PICK_ROSE && result == RESULT_OK && data != null) RoseLink.chosen(data)?.let(::choose)
-    }
-
-    private fun choice(page: LinearLayout, title: String, detail: String?, selected: Boolean, onClick: () -> Unit) {
-        page.stack(RadioButton(this).apply {
-            text = if (detail == null) title else "$title\n$detail"
-            textSize = 15f
-            setTextColor(if (selected) Palette.WHITE else Palette.GREY)
-            minHeight = dp(48)
-            isChecked = selected
-            setPadding(dp(10), dp(6), 0, dp(6))
-            setOnClickListener {
-                // Only the real choice marks it; a picker can still be cancelled.
-                isChecked = selected
-                onClick()
-            }
-        }, 2)
     }
 
     private fun choose(a: Action) {
@@ -379,7 +377,7 @@ class EditPresetActivity : KeyPageActivity("Preset") {
         patternView?.pattern = pattern
         val t = trigger
         val problem = t?.let { PresetRules.check(it, existing?.id, store.presets) }
-        val next = if (action == null) " Now choose an action." else ""
+        val next = if (action == null) " Now choose what it does." else ""
         when (problem) {
             null -> say(when {
                 recorder != null -> "Recording. Make the movement now."
@@ -434,21 +432,42 @@ class EditPresetActivity : KeyPageActivity("Preset") {
             .show()
     }
 
+    private class App(val action: Action.OpenApp, val icon: Drawable)
+
     private fun pickApp() {
         thread {
             val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
             val apps = packageManager.queryIntentActivities(launcher, 0)
-                .map { Action.OpenApp(it.activityInfo.packageName, it.loadLabel(packageManager).toString()) }
-                .filter { it.packageName != packageName }
-                .distinctBy { it.packageName }
-                .sortedBy { it.appName.lowercase() }
+                .filter { it.activityInfo.packageName != packageName }
+                .distinctBy { it.activityInfo.packageName }
+                .map { App(Action.OpenApp(it.activityInfo.packageName, it.loadLabel(packageManager).toString()), it.loadIcon(packageManager)) }
+                .sortedBy { it.action.appName.lowercase() }
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 AlertDialog.Builder(this)
                     .setTitle("Open app")
-                    .setItems(apps.map { it.appName }.toTypedArray()) { _, i -> choose(apps[i]) }
+                    .setAdapter(AppList(apps)) { _, i -> choose(apps[i].action) }
                     .show()
             }
+        }
+    }
+
+    private inner class AppList(private val apps: List<App>) : BaseAdapter() {
+        override fun getCount() = apps.size
+        override fun getItem(i: Int) = apps[i]
+        override fun getItemId(i: Int) = i.toLong()
+
+        override fun getView(i: Int, old: View?, parent: ViewGroup): View {
+            val v = old as? TextView ?: text(this@EditPresetActivity, "", 16f).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                minHeight = dp(56)
+                setPadding(dp(24), 0, dp(24), 0)
+                compoundDrawablePadding = dp(16)
+            }
+            v.text = apps[i].action.appName
+            apps[i].icon.setBounds(0, 0, dp(36), dp(36))
+            v.setCompoundDrawablesRelative(apps[i].icon, null, null, null)
+            return v
         }
     }
 

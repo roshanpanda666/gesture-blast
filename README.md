@@ -147,16 +147,17 @@ The release build is signed with the local debug key, for installing on your own
 | Taps on the back: detecting, rhythms, recording | `core/Taps.kt` |
 | Presets, their rules and how they are saved | `core/Preset.kt`, `core/PresetCodec.kt` |
 | Key events, the widget window and the actions | `service/` |
-| Screens and dot-matrix drawing | `ui/` |
+| Dot-matrix letters and icons | `core/DotFont.kt`, `core/DotIcons.kt` |
+| Screens | `ui/` |
 
 ## What has been tested
 
-Unit tests cover everything in `core/`: the timing limits to the millisecond, lost and cancelled key releases, which keys are consumed (also with random input), matching, preset rules and saving. Motions and taps are tested with computed signals. The limits for motions come from measurements of real movements on the phone. Those for taps do not yet: they are estimates.
+Unit tests cover everything in `core/`: the timing limits to the millisecond, lost and cancelled key releases, which keys are consumed (also with random input), matching, preset rules and saving. Motions and taps are tested with computed signals. The limits for motions come from measurements of real movements on the phone; those for taps are estimates.
 
 On a Nothing Phone (2a) with Android 17:
 
-- Version 1.5, by hand: shake, chop and twist were told apart, and each ran its own preset.
+- By hand: shake, chop and twist were told apart, and each ran its own preset (1.5); a recorded rhythm of taps opened an app (1.6).
 - Version 1.1, with key presses from a virtual key device: opening the widget, the timeout, screenshot, next sound mode (ring and vibrate), putting the volume back, and ordinary volume presses.
 - Version 1.0 only, the same way: flashlight, play / pause, a pattern that matches nothing, and a tap outside.
 
-Not tested on a phone yet: taps on the back, Rose macros, open app, set one sound mode, Silent, lock screen, battery saver settings, the lock screen, and the warning about the volume key shortcut.
+Not tested on a phone yet: Rose macros, set one sound mode, Silent, lock screen, battery saver settings, the lock screen, and the warning about the volume key shortcut.
