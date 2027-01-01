@@ -19,28 +19,38 @@ import dev.gestureblast.core.PresetRules
 import dev.gestureblast.core.TapPattern
 import kotlin.math.ceil
 
-/** The widget: the steps so far as dot-matrix arrows, over a row of dots that run out with time. */
-class WidgetView(context: Context) : View(context) {
-    private val painter = DotPainter()
-    private val d = resources.displayMetrics.density
+/**
+ * The widget in full size, for the practice screen: the steps so far as dot-matrix arrows, over a row
+ * of dots that run out with time. Over other apps it is a [MiniWidgetView].
+ */
+open class WidgetView(context: Context) : View(context) {
+    protected val painter = DotPainter()
+    protected val d = resources.displayMetrics.density
     private val plain = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = 18 * d
         typeface = Typeface.MONOSPACE
     }
     private var slots = 0
-    private var timeoutMs = 0L
-    private var idleSince = 0L
-    private var entered = Pattern.EMPTY
+    protected var timeoutMs = 0L
+        private set
+    protected var idleSince = 0L
+        private set
+    protected var entered = Pattern.EMPTY
+        private set
     /** Shown instead of the steps. */
-    private var message: String? = null
-    private var failed = false
-    private var icon: List<String>? = null
+    protected var message: String? = null
+        private set
+    protected var failed = false
+        private set
+    protected var icon: List<String>? = null
+        private set
     /** Whether the message is about something that a touch still stops. */
     var asking = false
         private set
-    private var rhythm: TapPattern? = null
+    protected var rhythm: TapPattern? = null
+        private set
     /** How strong the movement was lately, 0 to 7; empty while there is none. */
-    private val strength = ArrayDeque<Int>()
+    protected val strength = ArrayDeque<Int>()
     private var samples = 0
 
     init {

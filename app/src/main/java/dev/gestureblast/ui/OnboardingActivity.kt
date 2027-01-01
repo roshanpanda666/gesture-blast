@@ -19,7 +19,7 @@ class OnboardingActivity : PageActivity("Setup") {
         val service = status.isOn
         val silent = getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
 
-        page.stack(text(this, "Press both volume keys together, twice. A small widget opens over any app. Enter a pattern with volume up and " +
+        page.stack(text(this, "Press both volume keys together, twice. A tiny widget opens next to the front camera, over any app. Enter a pattern with volume up and " +
             "down, shake or turn the phone, or tap a rhythm on its back, and its action runs. Motions and taps can also work any time the screen is on.", color = Palette.GREY), 20)
 
         step(page, "1", "Accessibility service", if (service) "On" else "Needed") {

@@ -340,7 +340,7 @@ class EditPresetActivity : KeyPageActivity("Gesture") {
         if (RoseLink.installed(this) || a is Action.Rose) tiles.add(0, tile(this, DotIcons.rose, "Rose macro", a is Action.Rose) { pickRose() })
         page.grid(tiles)
         val note = when {
-            a is Action.Rose -> a.title + if (a.asks) ". The widget shows it for 3 seconds first. Touch the screen to stop it." else ""
+            a is Action.Rose -> a.title + if (a.asks) ". The phone vibrates and waits 3 seconds first. Touch the screen to stop it." else ""
             a == Action.CycleSound -> "Ring, vibrate, silent, in turn."
             a == Action.BatterySaverSettings -> "Opens the settings screen. Android does not let an app switch battery saver itself."
             else -> null

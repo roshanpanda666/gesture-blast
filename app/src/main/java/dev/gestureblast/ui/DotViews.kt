@@ -19,6 +19,18 @@ class DotPainter {
         canvas.drawCircle(x, y, radius, paint)
     }
 
+    /** A shape with round ends, from the top of the canvas. */
+    fun pill(canvas: Canvas, left: Float, width: Float, height: Float, color: Int) {
+        paint.color = color
+        canvas.drawRoundRect(left, 0f, left + width, height, height / 2, height / 2, paint)
+    }
+
+    /** An upright bar with round ends. */
+    fun bar(canvas: Canvas, x: Float, y: Float, width: Float, height: Float, color: Int) {
+        paint.color = color
+        canvas.drawRoundRect(x - width / 2, y - height / 2, x + width / 2, y + height / 2, width / 2, width / 2, paint)
+    }
+
     fun glyph(canvas: Canvas, rows: List<String>, left: Float, top: Float, pitch: Float, color: Int) {
         paint.color = color
         rows.forEachIndexed { j, row ->

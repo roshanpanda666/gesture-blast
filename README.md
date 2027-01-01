@@ -1,6 +1,6 @@
 # Gesture Blast
 
-Run actions on an Android phone with the volume keys, by moving the phone, or by tapping a rhythm on its back. Press both volume keys together twice, and a small dot-matrix widget opens over whatever app is open. Enter a pattern with volume up and down, make a motion or tap a rhythm, and its action runs. Motions and rhythms can also work without opening the widget first; it then appears by itself while you make them.
+Run actions on an Android phone with the volume keys, by moving the phone, or by tapping a rhythm on its back. Press both volume keys together twice, and a tiny dot-matrix widget opens next to the front camera, over whatever app is open. Enter a pattern with volume up and down, make a motion or tap a rhythm, and its action runs. Motions and rhythms can also work without opening the widget first; it then appears by itself while you make them.
 
 Built for a Nothing Phone (2a) with Android 17; the minimum is Android 11. See [What has been tested](#what-has-been-tested).
 
@@ -20,10 +20,12 @@ Android 17's Advanced Protection blocks accessibility services that are not decl
 ## Use
 
 1. Press volume up and volume down **together, twice**. Short presses: let go each time.
-2. The widget opens. Enter a pattern with the volume keys. Each press appears as an arrow.
+2. The widget opens. Enter a pattern with the volume keys. Each press appears as a dot: high for up, low for down.
 3. As soon as the pattern matches, the action runs and the widget closes.
 
-The widget also closes when no pattern can match any more, 3 seconds after the last press, on a tap outside it, or when you hold both keys. After that the keys change the volume again.
+The widget also closes when no pattern can match any more, 3 seconds after the last press, on a touch anywhere on the screen, or when you hold both keys. After that the keys change the volume again.
+
+The widget is a black pill as high as a status bar icon. It shows one red dot when it opens, then your steps, taps or the strength of your movement, and last the icon of the action, or a red cross if nothing matched. In portrait it sits left of the camera; with the screen turned, below it. The practice screen shows the same in full size.
 
 | Default pattern | Action |
 |---|---|
@@ -74,7 +76,7 @@ Choose **Taps on the back** as the gesture of a preset, and record a rhythm such
 
 If the separate Rose Voice app is installed and accepts this app, an action can be one of its macros, such as sending your location to a contact. Rose Voice does the talking; Gesture Blast still has no internet permission. Rose may ask for a fingerprint first.
 
-A macro that sends, calls or deletes something is shown for 3 seconds before it runs. Touch the screen to stop it.
+A macro that sends, calls or deletes something waits 3 seconds before it runs: the phone vibrates, and three red dots beside the icon count down. Touch the screen to stop it.
 
 ### Timing
 
