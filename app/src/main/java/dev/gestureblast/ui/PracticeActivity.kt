@@ -1,6 +1,6 @@
 package dev.gestureblast.ui
 
-import android.os.Bundle
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -16,7 +16,19 @@ import dev.gestureblast.core.BlastEngine
 import dev.gestureblast.core.BlastEngine.Effect
 import dev.gestureblast.core.BlastEngine.Ending
 import dev.gestureblast.core.ChordDetector.Signal
+import dev.gestureblast.core.MotionMatcher
+import dev.gestureblast.core.MotionSample
+import dev.gestureblast.core.Preset
+import dev.gestureblast.core.Sensitivity
+import dev.gestureblast.core.TapMatcher
+import dev.gestureblast.core.TapPattern
+import dev.gestureblast.core.Vec
+import dev.gestureblast.service.MotionLog
+import dev.gestureblast.service.MotionSource
+import dev.gestureblast.service.TapLog
+import dev.gestureblast.service.TapSource
 import dev.gestureblast.service.VolumeEvent
+import kotlin.math.roundToInt
 
 /** The real detector and the real presets, but nothing runs. */
 class PracticeActivity : KeyPageActivity("Practice") {
@@ -24,19 +36,27 @@ class PracticeActivity : KeyPageActivity("Practice") {
     private val store by lazy { PresetStore(this) }
     private val engine = BlastEngine { store.presets }
     private val tick = Runnable { perform(engine.tick(SystemClock.uptimeMillis())) }
+    private val motion by lazy { MotionSource(this, ::onMotion) }
+    private var active: List<Preset> = emptyList()
+    private var matcher = MotionMatcher()
+    private val knocks by lazy { TapSource(this, ::onKnock) }
+    private var tapMatcher = TapMatcher()
     private lateinit var widget: WidgetView
     private lateinit var hint: TextView
 
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+    override fun onResume() {
+        super.onResume()
         refresh()
+        motion.start()
+        knocks.start()
     }
 
     override fun build(page: LinearLayout) {
         page.stack(text(this, "Nothing you do here runs an action or changes the volume.", color = Palette.GREY), 20)
-        if (!ServiceStatus(this).isOn) {
-            page.stack(text(this, "The service is off. Practice still works, but if the accessibility shortcut is set up, " +
-                "Android may hide presses of both keys.", 14f, Palette.RED))
+        val status = ServiceStatus(this)
+        shortcutCard(status)?.let { page.stack(it) }
+        if (!status.isOn) {
+            page.stack(text(this, "The service is off. Practice still works, but the widget will not open in other apps.", 14f, Palette.RED))
         }
         widget = WidgetView(this).apply { visibility = View.INVISIBLE }
         val stage = FrameLayout(this)
@@ -49,18 +69,101 @@ class PracticeActivity : KeyPageActivity("Practice") {
         }
         page.stack(hint, 16)
 
-        page.stack(DotTextView(this, "Your patterns", 2f).apply { isAccessibilityHeading = true }, 24)
-        val active = store.presets.filter { it.enabled }
+        page.stack(DotTextView(this, "Your gestures", 2f).apply { isAccessibilityHeading = true }, 24)
+        active = store.presets.filter { it.enabled }
         if (active.isEmpty()) page.stack(text(this, "No preset is enabled.", color = Palette.GREY))
         for (p in active) {
             page.addView(row(this).apply {
                 beside(text(context, p.action.label, 15f, Palette.GREY), 1f)
-                beside(PatternView(context, 1.6f).apply { pattern = p.pattern }, startDp = 12)
+                beside(triggerView(context, p.trigger, 1.6f), startDp = 12)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
+        }
+
+        val taught = store.profile != null
+        page.stack(text(this, "Your shake, chop and twist", 17f), 28)
+        page.stack(text(this, if (taught) "The app goes by the motions you taught it." else
+            "If the app mixes them up, teach it yours. You make each one three times.", 14f, Palette.GREY), 4)
+        page.stack(button(this, if (taught) "Teach again" else "Teach my motions", strong = !taught) {
+            startActivity(Intent(this, TeachActivity::class.java))
+        })
+        if (taught) page.stack(button(this, "Forget what I taught") {
+            store.profile = null
+            refresh()
+        })
+
+        page.stack(text(this, "Sensitivity of motions and taps", 17f), 28)
+        page.stack(text(this, "High needs less effort, but may react when you did not mean it.", 14f, Palette.GREY), 4)
+        val now = store.sensitivity
+        matcher = MotionMatcher(store.classifier())
+        tapMatcher = TapMatcher(now.scale)
+        val levels = row(this)
+        Sensitivity.entries.forEachIndexed { i, s ->
+            levels.beside(button(this, s.label, strong = s == now) {
+                store.sensitivity = s
+                refresh()
+            }.apply { isSelected = s == now }, 1f, if (i == 0) 0 else 8)
+        }
+        page.stack(levels)
+        if (!motion.supported) page.stack(text(this, "This phone has no gyroscope, so motions do not work.", 14f, Palette.RED))
+    }
+
+    private fun onMotion(s: MotionSample) {
+        val seen = matcher.onSample(s, active)
+        val t = SystemClock.uptimeMillis()
+        if (matcher.moving) engine.onMoving(t)
+        if (matcher.likely) perform(engine.onGesture(t))
+        if (matcher.moving) widget.motion(s)
+        if (seen == null) return
+        MotionLog.add("practice", seen)
+        val perSecond = (1000 / seen.features.cycleMs).roundToInt().coerceAtLeast(1)
+        val name = seen.builtIn?.let { "${it.label} ($perSecond a second)" } ?: "Your movement"
+        val preset = seen.preset
+        if (preset != null) {
+            show(name, preset, t)
+        } else {
+            hint.text = if (seen.builtIn != null) "$name: seen. No preset uses it." else "A movement ($perSecond a second), but not one I know."
         }
     }
 
+    /** A finger on the screen shakes the phone like one on its back. */
+    override fun onTouch() {
+        tapMatcher.cancel()
+        if (widget.asking) perform(engine.dismiss(SystemClock.uptimeMillis()))
+    }
+
+    private fun onKnock(tMs: Long, acc: Vec) {
+        val t = SystemClock.uptimeMillis()
+        when (val e = tapMatcher.onSample(tMs, acc, active)) {
+            null -> {}
+            is TapMatcher.Event.Tap -> {
+                TapLog.note("tap ${e.soFar}")
+                if (e.soFar.count > 1) perform(engine.onGesture(t))
+                widget.taps(e.soFar)
+            }
+            TapMatcher.Event.Dropped -> {
+                TapLog.note("dropped")
+                widget.taps(null)
+            }
+            is TapMatcher.Event.End -> {
+                TapLog.note("end ${e.pattern} ${e.preset?.action?.label}")
+                val preset = e.preset
+                if (preset != null) show("Taps", preset, t)
+                else if (e.pattern.count >= TapPattern.MIN_TAPS) hint.text = "${e.pattern.spoken}. No preset has this rhythm."
+            }
+        }
+    }
+
+    /** [name] was recognised, and is the gesture of [preset]. */
+    private fun show(name: String, preset: Preset, t: Long) {
+        val effects = engine.onMotion(preset, t)
+        perform(effects)
+        hint.text = if (effects.any { it is Effect.Tell || it is Effect.End || it is Effect.Ask }) "$name: this would run ${preset.action.label}"
+            else "$name: seen, but ${preset.action.label} works only while the widget is open."
+    }
+
     override fun onPause() {
+        motion.stop()
+        knocks.stop()
         perform(engine.dismiss(SystemClock.uptimeMillis()))
         super.onPause()
     }
@@ -70,10 +173,16 @@ class PracticeActivity : KeyPageActivity("Practice") {
         super.onDestroy()
     }
 
-    override fun onVolume(e: VolumeEvent) = perform(engine.onKey(e.key, e.pressed, e.tMs, e.cancelled).effects)
+    override fun onVolume(e: VolumeEvent) {
+        // Pressing a key knocks on the phone too.
+        tapMatcher.cancel()
+        perform(engine.onKey(e.key, e.pressed, e.tMs, e.cancelled).effects)
+    }
 
     private fun perform(effects: List<Effect>) {
         effects.forEach(::perform)
+        // These vibrate, which is no tapping.
+        if (effects.any { it is Effect.Open || it is Effect.End || it is Effect.Tell || it is Effect.Ask }) tapMatcher.cancel(VIBRATION_MS)
         main.removeCallbacks(tick)
         engine.deadlineMs?.let { main.postAtTime(tick, it) }
     }
@@ -92,6 +201,20 @@ class PracticeActivity : KeyPageActivity("Practice") {
                 widget.visibility = View.VISIBLE
                 widget.open(effect.slots, effect.timeoutMs)
             }
+            Effect.Watch -> {
+                widget.visibility = View.VISIBLE
+                widget.watch()
+            }
+            is Effect.Ask -> {
+                widget.visibility = View.VISIBLE
+                widget.ask(effect.preset, effect.ms)
+                hint.text = "This would run ${effect.preset.action.label} in ${effect.ms / 1000} seconds. Touching the screen stops it."
+            }
+            is Effect.Tell -> {
+                widget.visibility = View.VISIBLE
+                widget.end(Ending.MATCHED, effect.preset)
+                hint.text = "This would run: ${effect.preset.action.label}"
+            }
             is Effect.Step -> widget.step(effect.entered)
             is Effect.End -> {
                 widget.end(effect.ending, effect.preset)
@@ -108,6 +231,7 @@ class PracticeActivity : KeyPageActivity("Practice") {
     }
 
     private companion object {
-        const val START = "Press both volume keys together, twice."
+        const val START = "Press both volume keys together, twice. Or make a motion, or tap the back."
+        const val VIBRATION_MS = 400L
     }
 }

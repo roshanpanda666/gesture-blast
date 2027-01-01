@@ -16,12 +16,12 @@ class WidgetWindow(private val service: AccessibilityService, private val onOuts
     var view: WidgetView? = null
         private set
 
-    @SuppressLint("ClickableViewAccessibility") // Touches inside do nothing; there is nothing to click.
+    @SuppressLint("ClickableViewAccessibility") // There is nothing to click.
     fun show(): WidgetView? {
         hide()
         val v = WidgetView(service)
         v.setOnTouchListener { _, e ->
-            if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) onOutside()
+            if (e.actionMasked == MotionEvent.ACTION_OUTSIDE || (v.asking && e.actionMasked == MotionEvent.ACTION_DOWN)) onOutside()
             true
         }
         val params = WindowManager.LayoutParams(

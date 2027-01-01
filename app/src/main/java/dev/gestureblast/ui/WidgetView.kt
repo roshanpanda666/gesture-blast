@@ -11,9 +11,11 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import dev.gestureblast.core.BlastEngine.Ending
 import dev.gestureblast.core.DotFont
+import dev.gestureblast.core.MotionSample
 import dev.gestureblast.core.Pattern
 import dev.gestureblast.core.Preset
 import dev.gestureblast.core.PresetRules
+import dev.gestureblast.core.TapPattern
 import kotlin.math.ceil
 
 /** The widget: the steps so far as dot-matrix arrows, over a row of dots that run out with time. */
@@ -31,6 +33,13 @@ class WidgetView(context: Context) : View(context) {
     /** Shown instead of the steps. */
     private var message: String? = null
     private var failed = false
+    /** Whether the message is about something that a touch still stops. */
+    var asking = false
+        private set
+    private var rhythm: TapPattern? = null
+    /** How strong the movement was lately, 0 to 7; empty while there is none. */
+    private val strength = ArrayDeque<Int>()
+    private var samples = 0
 
     init {
         background = box(context, 0xFF000000.toInt(), 24, Palette.DIM)
@@ -41,17 +50,54 @@ class WidgetView(context: Context) : View(context) {
     fun open(slots: Int, timeoutMs: Long) {
         this.slots = slots
         this.timeoutMs = timeoutMs
-        idleSince = SystemClock.uptimeMillis()
-        entered = Pattern.EMPTY
-        message = null
-        failed = false
+        clear()
         contentDescription = "Gesture Blast is open. Enter a pattern."
         // Posted, because a view that was just added cannot give feedback yet.
         post { performHapticFeedback(HapticFeedbackConstants.CONFIRM) }
         invalidate()
     }
 
+    private fun clear() {
+        idleSince = SystemClock.uptimeMillis()
+        entered = Pattern.EMPTY
+        message = null
+        failed = false
+        asking = false
+        rhythm = null
+        strength.clear()
+    }
+
+    /** A motion or rhythm is being made, without the widget having been opened. */
+    fun watch() {
+        slots = 0
+        timeoutMs = 0
+        clear()
+        contentDescription = null
+        invalidate()
+    }
+
+    /** The taps so far, or null to start over. */
+    fun taps(soFar: TapPattern?) {
+        if (message != null) return
+        strength.clear()
+        rhythm = soFar
+        idleSince = SystemClock.uptimeMillis()
+        invalidate()
+    }
+
+    /** One reading of a movement that goes on. */
+    fun motion(s: MotionSample) {
+        if (message != null || rhythm != null) return
+        idleSince = SystemClock.uptimeMillis()
+        if (samples++ % 2 != 0) return
+        if (strength.size == STRIP) strength.removeFirst()
+        strength.addLast(maxOf(s.acc.length / 6f, s.gyro.length / 2.5f).toInt().coerceIn(0, DotFont.HEIGHT))
+        invalidate()
+    }
+
     fun step(entered: Pattern) {
+        rhythm = null
+        strength.clear()
         this.entered = entered
         idleSince = SystemClock.uptimeMillis()
         contentDescription = entered.spoken
@@ -59,7 +105,19 @@ class WidgetView(context: Context) : View(context) {
         invalidate()
     }
 
+    /** [preset] runs in [ms] unless the screen is touched. */
+    fun ask(preset: Preset, ms: Long) {
+        clear()
+        timeoutMs = ms
+        asking = true
+        message = preset.action.label
+        contentDescription = "${preset.action.label}. Touch the screen to stop it."
+        post { performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) }
+        invalidate()
+    }
+
     fun end(ending: Ending, preset: Preset?) {
+        asking = false
         message = when (ending) {
             Ending.MATCHED -> preset?.action?.label
             Ending.NO_MATCH -> "No match"
@@ -67,7 +125,7 @@ class WidgetView(context: Context) : View(context) {
         } ?: return
         failed = ending == Ending.NO_MATCH
         contentDescription = message
-        performHapticFeedback(if (failed) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.CONFIRM)
+        post { performHapticFeedback(if (failed) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.CONFIRM) }
         invalidate()
     }
 
@@ -77,12 +135,18 @@ class WidgetView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val left = PAD * d
         val inner = width - 2 * left
-        painter.text(canvas, "BLAST", left, PAD * d, 1.6f * d, Palette.GREY)
+        painter.text(canvas, if (asking) "Touch to stop" else "BLAST", left, PAD * d, 1.6f * d, if (asking) Palette.RED else Palette.GREY)
         painter.dot(canvas, width - left - 4 * d, PAD * d + 5.5f * d, 4 * d, Palette.RED)
 
         val middle = 66 * d
         val m = message
-        if (m != null) drawMessage(canvas, m, left, middle, inner) else drawSteps(canvas, left, middle, inner)
+        val taps = rhythm
+        when {
+            m != null -> drawMessage(canvas, m, left, middle, inner)
+            taps != null -> painter.taps(canvas, taps, left, middle, minOf(3 * d, inner / columns(taps)), live = true)
+            strength.isNotEmpty() -> drawStrength(canvas, left, middle, inner)
+            else -> drawSteps(canvas, left, middle, inner)
+        }
         drawCountdown(canvas, left, inner)
     }
 
@@ -101,6 +165,16 @@ class WidgetView(context: Context) : View(context) {
         painter.text(canvas, s, left, middle - pitch * DotFont.HEIGHT / 2, pitch, color)
     }
 
+    /** Columns of dots, as high as the movement was strong; the newest is red. */
+    private fun drawStrength(canvas: Canvas, left: Float, middle: Float, inner: Float) {
+        val pitch = inner / STRIP
+        val step = minOf(pitch, 5 * d)
+        strength.forEachIndexed { i, high ->
+            val color = if (i == strength.size - 1) Palette.RED else Palette.WHITE
+            for (j in 0 until high.coerceAtLeast(1)) painter.dot(canvas, left + (i + 0.5f) * pitch, middle + (3 - j) * step, 1.7f * d, color)
+        }
+    }
+
     private fun drawSteps(canvas: Canvas, left: Float, middle: Float, inner: Float) {
         val slot = inner / PresetRules.MAX_STEPS
         val pitch = slot / 9
@@ -117,7 +191,7 @@ class WidgetView(context: Context) : View(context) {
     }
 
     private fun drawCountdown(canvas: Canvas, left: Float, inner: Float) {
-        val running = message == null && timeoutMs > 0
+        val running = (message == null || asking) && timeoutMs > 0
         val rest = if (running) 1 - (SystemClock.uptimeMillis() - idleSince).toFloat() / timeoutMs else 0f
         val lit = ceil(rest.coerceIn(0f, 1f) * COUNTDOWN_DOTS).toInt()
         val gap = inner / COUNTDOWN_DOTS
@@ -133,5 +207,6 @@ class WidgetView(context: Context) : View(context) {
         const val PAD = 18f
         const val COUNTDOWN_DOTS = 30
         const val MAX_MESSAGE = 22
+        const val STRIP = 36
     }
 }

@@ -27,6 +27,12 @@ class BlastEngine(
         data class Step(val entered: Pattern) : Effect
         /** @property preset what to run, for [Ending.MATCHED] only. */
         data class End(val ending: Ending, val preset: Preset? = null) : Effect
+        /** Show [preset] for a moment and run it, without an open widget before. */
+        data class Tell(val preset: Preset) : Effect
+        /** Show the widget while a motion or rhythm is being made that may run a preset. */
+        data object Watch : Effect
+        /** Say that [preset] is about to run. [dismiss] stops it; otherwise [Tell] follows after [ms]. */
+        data class Ask(val preset: Preset, val ms: Long) : Effect
         data object Hide : Effect
     }
 
@@ -34,6 +40,12 @@ class BlastEngine(
 
     private var session: PatternSession? = null
     private var hideAt: Long? = null
+    /** The widget only tells of a motion; the volume keys are not its business then. */
+    private var telling = false
+    /** The widget shows a motion or rhythm that is not finished. */
+    private var watching = false
+    /** What runs in a moment if nobody stops it. */
+    private var asking: Preset? = null
     private val consumed = mutableSetOf<VolumeKey>()
 
     /** Whether the widget is on screen, which includes showing how it ended. */
@@ -41,12 +53,15 @@ class BlastEngine(
 
     val deadlineMs: Long? get() = session?.deadlineMs ?: hideAt
 
+    /** Whether the widget has the volume keys. */
+    val capturing get() = visible && !telling
+
     fun isConsumed(key: VolumeKey) = key in consumed
 
     fun onKey(key: VolumeKey, pressed: Boolean, tMs: Long, cancelled: Boolean = false): Result {
         val out = tick(tMs).toMutableList()
         if (pressed) {
-            if (visible) consumed += key else consumed -= key
+            if (capturing) consumed += key else consumed -= key
             val s = session
             if (s != null) step(s, key, tMs, out) else watch(key, true, tMs, false, out)
             return Result(key in consumed, out)
@@ -64,10 +79,43 @@ class BlastEngine(
             null -> {}
         }
         if (hideAt?.let { tMs >= it } == true) {
-            hideAt = null
-            out += Effect.Hide
+            val p = asking
+            if (p != null) tell(p, tMs, out) else hide(out)
         }
         return out
+    }
+
+    /** The user moved or tapped the phone in the way of [preset]. */
+    fun onMotion(preset: Preset, tMs: Long): List<Effect> {
+        val out = tick(tMs).toMutableList()
+        val anyTime = (preset.trigger as? Trigger.Moving)?.anyTime == true
+        if (asking != null) return out
+        if (session != null) {
+            end(Ending.MATCHED, preset, tMs, out)
+        } else if (anyTime && !capturing) {
+            if (preset.action.asks) ask(preset, tMs, out) else tell(preset, tMs, out)
+        }
+        return out
+    }
+
+    /** A gesture that works any time may be going on: shows the widget, and keeps it there. */
+    fun onGesture(tMs: Long): List<Effect> {
+        val out = tick(tMs).toMutableList()
+        val s = session
+        if (s != null) {
+            s.keepOpen(tMs)
+        } else if (watching || hideAt == null) {
+            if (!watching) out += Effect.Watch
+            watching = true
+            telling = true
+            hideAt = tMs + WATCH_MS
+        }
+        return out
+    }
+
+    /** The phone is being moved; an open widget waits for the end of it. */
+    fun onMoving(tMs: Long) {
+        session?.keepOpen(tMs)
     }
 
     /** The user tapped outside the widget. */
@@ -76,10 +124,33 @@ class BlastEngine(
         if (session != null) {
             end(Ending.DISMISSED, null, tMs, out)
         } else if (hideAt != null) {
-            hideAt = null
-            out += Effect.Hide
+            hide(out)
         }
         return out
+    }
+
+    private fun ask(preset: Preset, tMs: Long, out: MutableList<Effect>) {
+        session = null
+        telling = true
+        watching = false
+        asking = preset
+        hideAt = tMs + ASK_MS
+        out += Effect.Ask(preset, ASK_MS)
+    }
+
+    private fun tell(preset: Preset, tMs: Long, out: MutableList<Effect>) {
+        telling = true
+        watching = false
+        asking = null
+        hideAt = tMs + TELL_MS
+        out += Effect.Tell(preset)
+    }
+
+    private fun hide(out: MutableList<Effect>) {
+        hideAt = null
+        asking = null
+        watching = false
+        out += Effect.Hide
     }
 
     private fun watch(key: VolumeKey, pressed: Boolean, tMs: Long, cancelled: Boolean, out: MutableList<Effect>) {
@@ -91,7 +162,10 @@ class BlastEngine(
         val s = PatternSession(active, tMs)
         session = s
         hideAt = null
-        out += Effect.Open(active.maxOfOrNull { it.pattern.size } ?: 0, s.timeoutMs)
+        telling = false
+        watching = false
+        asking = null
+        out += Effect.Open(active.maxOfOrNull { it.pattern?.size ?: 0 } ?: 0, s.timeoutMs)
     }
 
     private fun step(s: PatternSession, key: VolumeKey, tMs: Long, out: MutableList<Effect>) {
@@ -105,8 +179,17 @@ class BlastEngine(
     }
 
     private fun end(ending: Ending, preset: Preset?, tMs: Long, out: MutableList<Effect>) {
+        if (preset?.action?.asks == true) return ask(preset, tMs, out)
         session = null
+        telling = false
         out += Effect.End(ending, preset)
         if (ending.lingerMs > 0) hideAt = tMs + ending.lingerMs else out += Effect.Hide
+    }
+
+    private companion object {
+        const val TELL_MS = 900L
+        const val ASK_MS = 3000L
+        /** Longer than the pause that ends a rhythm. */
+        const val WATCH_MS = TapMatcher.PAUSE_MS + 300
     }
 }

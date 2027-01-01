@@ -15,15 +15,16 @@ class OnboardingActivity : PageActivity("Setup") {
     }
 
     override fun build(page: LinearLayout) {
-        val service = ServiceStatus(this).isOn
+        val status = ServiceStatus(this)
+        val service = status.isOn
         val silent = getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
 
         page.stack(text(this, "Press both volume keys together, twice. A small widget opens over any app. Enter a pattern with " +
-            "volume up and down, and its action runs.", color = Palette.GREY), 20)
+            "volume up and down, or make a motion such as shaking the phone twice, and its action runs. Motions can also work any time the screen is on.", color = Palette.GREY), 20)
 
         step(page, "1", "Accessibility service", if (service) "On" else "Needed") {
             stack(text(context, "Android gives the volume keys only to an accessibility service. This one receives key presses and " +
-                "uses only the two volume keys. It cannot read your screen, and the app has no internet access.", 14f, Palette.GREY), 8)
+                "uses only the two volume keys. Leave its shortcut switch off: it would block the widget. It cannot read your screen, and the app has no internet access.", 14f, Palette.GREY), 8)
             stack(button(context, if (service) "Accessibility settings" else "Turn on the service", strong = !service) {
                 go(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             })
@@ -35,6 +36,7 @@ class OnboardingActivity : PageActivity("Setup") {
                 })
             }
         }
+        shortcutCard(status)?.let { page.stack(it, 16) }
         step(page, "2", "Do Not Disturb access", if (silent) "Allowed" else "Optional") {
             stack(text(context, "Only for the Silent sound mode, which Android ties to Do Not Disturb. Without it, " +
                 "Next sound mode switches between ring and vibrate.", 14f, Palette.GREY), 8)
@@ -46,8 +48,9 @@ class OnboardingActivity : PageActivity("Setup") {
         }
         step(page, "!", "Good to know", null) {
             val facts = listOf(
+                "Motions that work any time keep the motion sensors running while the screen is on, which uses some battery. Nothing is recorded, apart from the movements you teach the app.",
                 "Battery saver: Android does not let an ordinary app switch it. The action opens its settings screen, and you tap the switch.",
-                "Holding both volume keys is still Android's accessibility shortcut. Use short presses for Gesture Blast.",
+                "Android's own volume key shortcut (holding both keys) and this widget cannot be used together. Android gives the keys to only one of them.",
                 "The widget also works on the lock screen, for anyone who holds the phone. An app opened there normally stays behind the lock until you unlock.",
                 "In an app that uses the volume keys itself, such as a camera, the presses that open the widget reach that app too.",
             )

@@ -2,5 +2,5 @@
 <resources>
     <string name="app_name">Gesture Blast</string>
     <string name="service_summary">Runs actions from volume key patterns</string>
-    <string name="service_description">Press both volume keys together twice to open a small widget, then enter a pattern with volume up and down to run an action. The service receives key presses and uses only the volume keys. It cannot read what is on your screen, and the app has no internet access. While the widget is closed, the volume keys work as usual.</string>
+    <string name="service_description">Press both volume keys together twice to open a small widget, then enter a pattern with volume up and down to run an action. The service receives key presses and uses only the volume keys. It cannot read what is on your screen, and the app has no internet access. While the widget is closed, the volume keys work as usual. Leave the shortcut for this service off: it would keep the two-key press from the app.</string>
 </resources>

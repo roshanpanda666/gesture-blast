@@ -4,12 +4,16 @@
     <!-- Only for the Silent sound mode, and only if the user grants it. There is no internet permission. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
+    <!-- To run macros through the Rose Voice app, if it is installed and accepts this app. -->
+    <uses-permission android:name="dev.rose.voice.permission.RUN_MACRO" />
+
     <!-- To list and open the apps that have a launcher icon. -->
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <package android:name="dev.rose.voice" />
     </queries>
 
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
@@ -30,6 +34,10 @@
         </activity>
         <activity android:name=".ui.OnboardingActivity" android:exported="false" />
         <activity android:name=".ui.PracticeActivity" android:exported="false" />
+        <activity
+            android:name=".ui.TeachActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" />
         <activity
             android:name=".ui.EditPresetActivity"
             android:exported="false"

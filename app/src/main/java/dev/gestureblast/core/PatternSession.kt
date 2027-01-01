@@ -12,7 +12,7 @@ object PatternMatcher {
     fun match(entered: Pattern, presets: List<Preset>): MatchResult {
         val enabled = presets.filter { it.enabled }
         enabled.find { it.pattern == entered }?.let { return MatchResult.Match(it) }
-        return if (enabled.any { it.pattern.startsWith(entered) }) MatchResult.Partial else MatchResult.None
+        return if (enabled.any { it.pattern?.startsWith(entered) == true }) MatchResult.Partial else MatchResult.None
     }
 }
 
@@ -59,6 +59,11 @@ class PatternSession(
         idleSince = tMs
         entered += key
         return PatternMatcher.match(entered, presets)
+    }
+
+    /** The user is moving the phone, so the time to enter something starts again. */
+    fun keepOpen(tMs: Long) {
+        idleSince = tMs
     }
 
     fun release(key: VolumeKey) {

@@ -49,7 +49,7 @@ class PresetTest {
         val d = PresetRules.defaults
         assertEquals(d.size, d.map { it.id }.toSet().size)
         for (p in d) {
-            assertNull(p.toString(), PresetRules.check(p.pattern, p.id, d))
+            assertNull(p.toString(), PresetRules.check(p.trigger, p.id, d))
             assertTrue(p.enabled)
         }
     }
@@ -89,7 +89,7 @@ class PresetTest {
 
     @Test fun `damaged lines are skipped`() {
         val good = PresetCodec.encode(listOf(uud))
-        val bad = listOf("", "x", "a\t1\tUX\tlock", "a\t1\tU\tlock", "a\t1\tUU\tunknown", "a\t1\tUU\topen_app\tpkg",
+        val bad = listOf("", "x", "a\t1\tUX\tlock", "a\t1\tU\tlock", "a\t1\t@1WAVE\tlock", "a\t1\t~1300,1,2\tlock", "a\t1\t~1\tlock", "a\t1\tUU\tunknown", "a\t1\tUU\topen_app\tpkg",
             "a\t1\tUU\tsound_set\tLOUD", "\t1\tUU\tlock")
         assertEquals(listOf(uud), PresetCodec.decode((bad + good).joinToString("\n")))
     }

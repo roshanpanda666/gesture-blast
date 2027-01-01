@@ -3,9 +3,8 @@ package dev.gestureblast.core
 /**
  * Finds both volume keys pressed together, twice in quick succession.
  *
- * It only watches. It never asks to keep a key from the system, so ordinary presses are not delayed
- * and holding both keys stays Android's accessibility shortcut. A chord counts when both keys are up
- * again, which tells a short press from such a hold.
+ * It only watches. It never asks to keep a key from the system, so ordinary presses are not delayed.
+ * A chord counts when both keys are up again, which tells a short press from a hold.
  *
  * @param joinMs the most time between the two keys going down
  * @param maxHoldMs the longest chord, from the first key down to the last key up

@@ -20,9 +20,8 @@ val KeyEvent.volumeKey: VolumeKey?
     }
 
 /**
- * Lets the practice and edit screens take the volume keys while they are in front. They need the
- * service for this: when the accessibility shortcut is set up, Android keeps a press of both keys
- * from apps, but not from the service. Main thread only.
+ * Lets the practice and edit screens take the volume keys while they are in front. The
+ * service gets them before any screen does. Main thread only.
  */
 object KeyTap {
     var listener: ((VolumeEvent) -> Unit)? = null

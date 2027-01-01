@@ -18,6 +18,8 @@ class ActionRunner(private val service: AccessibilityService, private val torch:
     private val audio = service.getSystemService(AudioManager::class.java)
     private val notifications = service.getSystemService(NotificationManager::class.java)
 
+    private val rose = RoseLink(service, ::tell)
+
     fun run(action: Action) {
         val problem = when (action) {
             is Action.OpenApp -> openApp(action)
@@ -29,6 +31,7 @@ class ActionRunner(private val service: AccessibilityService, private val torch:
             Action.Screenshot -> global(AccessibilityService.GLOBAL_ACTION_TAKE_SCREENSHOT, "take a screenshot")
             Action.LockScreen -> global(AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN, "lock the screen")
             Action.BatterySaverSettings -> start(Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS), "battery saver settings")
+            is Action.Rose -> rose.run(action)
         }
         problem?.let(::tell)
     }

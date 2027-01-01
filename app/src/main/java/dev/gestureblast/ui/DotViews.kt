@@ -6,6 +6,8 @@ import android.graphics.Paint
 import android.view.View
 import dev.gestureblast.core.DotFont
 import dev.gestureblast.core.Pattern
+import dev.gestureblast.core.TapPattern
+import dev.gestureblast.core.Trigger
 import dev.gestureblast.core.VolumeKey
 
 /** Draws glyphs of [DotFont] as round dots. [pitch] is the distance between dot centres in pixels. */
@@ -36,6 +38,14 @@ class DotPainter {
 }
 
 fun arrow(key: VolumeKey) = if (key == VolumeKey.UP) DotFont.arrowUp else DotFont.arrowDown
+
+/** How a trigger looks in a list. */
+fun triggerView(context: Context, trigger: Trigger, pitchDp: Float): View = when (trigger) {
+    is Trigger.Volume -> PatternView(context, pitchDp).apply { pattern = trigger.pattern }
+    is Trigger.Motion -> DotTextView(context, trigger.motion.label, pitchDp)
+    is Trigger.Recorded -> DotTextView(context, "My movement", pitchDp)
+    is Trigger.Taps -> TapsView(context, pitchDp).apply { pattern = trigger.pattern }
+}
 
 /** One line of dot-matrix text. It shrinks if it would not fit. */
 class DotTextView(context: Context, private val text: String, private val pitchDp: Float) : View(context) {
@@ -88,5 +98,48 @@ class PatternView(context: Context, private val pitchDp: Float) : View(context) 
     private companion object {
         /** Columns from one arrow to the next. */
         const val STEP = 9f
+    }
+}
+
+/** Draws a rhythm as groups of big dots, the newest one red if [live]. */
+fun DotPainter.taps(canvas: Canvas, p: TapPattern, left: Float, middle: Float, pitch: Float, live: Boolean) {
+    var x = left
+    p.groups.forEachIndexed { g, n ->
+        for (i in 1..n) {
+            val newest = live && g == p.groups.size - 1 && i == n
+            dot(canvas, x + 2 * pitch, middle, 1.8f * pitch, if (newest) Palette.RED else Palette.WHITE)
+            x += TAP_STEP * pitch
+        }
+        x += TAP_PAUSE * pitch
+    }
+}
+
+/** How many dot columns [taps] needs. */
+fun columns(p: TapPattern) = p.count * TAP_STEP + (p.groups.size - 1) * TAP_PAUSE
+
+private const val TAP_STEP = 5f
+private const val TAP_PAUSE = 5f
+
+/** A rhythm of taps in one line. It shrinks if it would not fit. */
+class TapsView(context: Context, private val pitchDp: Float, private val live: Boolean = false) : View(context) {
+    private val painter = DotPainter()
+    private val fullPitch = resources.displayMetrics.density * pitchDp
+
+    var pattern: TapPattern? = null
+        set(value) {
+            field = value
+            contentDescription = value?.let { "Taps: ${it.spoken}" } ?: "No taps"
+            requestLayout()
+            invalidate()
+        }
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) = setMeasuredDimension(
+        resolveSize(((pattern?.let(::columns) ?: 0f) * fullPitch).toInt() + 1, widthSpec),
+        (DotFont.HEIGHT * fullPitch).toInt() + 1,
+    )
+
+    override fun onDraw(canvas: Canvas) {
+        val p = pattern ?: return
+        painter.taps(canvas, p, 0f, height / 2f, minOf(fullPitch, width / columns(p)), live)
     }
 }
