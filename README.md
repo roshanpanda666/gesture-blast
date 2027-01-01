@@ -104,7 +104,7 @@ The release build is signed with the local debug key, for installing on your own
 
 Unit tests cover everything in `core/`: the timing limits to the millisecond, lost and cancelled key releases, which keys are consumed (also with random input), matching, preset rules and saving.
 
-Not tested yet, because version 1 has not been installed on a phone: the service, the overlay, each action, putting the volume back, the screens, and how the timing limits feel. Things to check first:
+Version 1 installs on a Nothing Phone (2a) with Android 17. Not tested there yet: the service, the overlay, each action, putting the volume back, the screens, and how the timing limits feel. Things to check first:
 
 1. Volume up and down with the widget closed, and held down.
 2. Opening the widget with music playing: does the volume end where it was?
